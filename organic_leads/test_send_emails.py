@@ -84,7 +84,7 @@ def test_full_simulation():
     # Day 1: warm-up = 10, dead domain skipped, best scores first.
     out = run(d0, page=page)
     assert len(out) == 10 and all(m["To"] != "ventas@tienda3.pa" for m in out)
-    assert out[0]["To"] == "ventas@tienda0.pa" and "Tienda 0" in out[0]["Subject"]
+    assert out[0]["To"] == "ventas@tienda0.pa" and "finca" in out[0]["Subject"]
     body = out[0].get_content()
     assert "Tienda 0" in body and "{" not in body and out[0]["List-Unsubscribe"]
     first_ids = {m["To"]: m["Message-ID"] for m in out}

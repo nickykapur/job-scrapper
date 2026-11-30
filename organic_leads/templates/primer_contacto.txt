@@ -1,8 +1,8 @@
-Asunto: Huevos frescos para {nombre_negocio}
+Asunto: Huevos de patio de mi finca en Colón
 
 Buenos días,
 
-Me llamo {tu_nombre} y tengo una pequeña granja en {ubicacion_granja}, donde produzco {productos}. Estoy buscando tiendas en la ciudad que valoren los productos frescos y locales, y {nombre_negocio} me pareció justo el tipo de lugar donde me gustaría que estuvieran.
+Me llamo {tu_nombre} y tengo una pequeña finca en {ubicacion_granja}, donde produzco {productos}. Estoy buscando tiendas en la ciudad que valoren los productos frescos y locales, y {nombre_negocio} me pareció justo el tipo de lugar donde me gustaría que estuvieran.
 
 Entrego directamente en el local {frecuencia_entrega}, sin intermediarios, con precio de mayorista y sin compromisos largos. Me adapto a las cantidades que necesiten.
 

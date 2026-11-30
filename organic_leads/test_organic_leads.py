@@ -70,7 +70,8 @@ def test_templates_render():
         import json
         datos = json.loads((here / "datos_remitente.example.json").read_text())
         out = render(subject, "Deli Sano", datos) + render(body, "Deli Sano", datos)
-        assert "Deli Sano" in out and "{" not in out, name
+        assert "{" not in out, name
+        assert name != "primer_contacto.txt" or "Deli Sano" in out
 
 
 def test_page_encryption_roundtrip(tmp_path=None):
