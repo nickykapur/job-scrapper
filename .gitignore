@@ -102,6 +102,7 @@ netlify.toml
 lighthouserc.json
 # Panama organic leads: personal data, never commit (public repo)
 leads*.csv
-panama-leads-*
+/panama-leads-*.csv
+/panama-leads-*.7z
 state.enc
 organic_leads/datos_remitente.json

@@ -1,0 +1,118 @@
+name: Panama Leads - Send Emails
+
+# Sends the Spanish outreach emails from your Gmail. See organic_leads/README.md.
+#
+# Run it first with mode "test": that emails samples to YOU only.
+# Automatic weekday sending happens only after you create the repository
+# variable AUTO_SEND = true (Settings > Secrets and variables > Actions >
+# Variables). Delete it, or set it to false, to pause.
+#
+# Who was emailed, who replied and who said BAJA is kept encrypted (with
+# LEADS_PASSWORD) in state.enc on the "leads-state" branch. Logs show counts
+# only, because this repository's logs are public.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'test = samples to yourself only; send = real emails'
+        type: choice
+        options: [test, send]
+        default: test
+      what:
+        description: 'auto = due follow-ups first, then new businesses'
+        type: choice
+        options: [auto, primer_contacto, seguimiento]
+        default: auto
+      max_per_day:
+        description: 'Upper limit per day (warm-up keeps it lower in the first 2 weeks)'
+        default: '25'
+  schedule:
+    # Mon-Fri 14:41 UTC = 9:41 in Panama, when shop owners read email.
+    - cron: '41 14 * * 1-5'
+
+permissions:
+  contents: write   # to save the encrypted state on the leads-state branch
+
+concurrency:
+  group: panama-leads-state
+  cancel-in-progress: false
+
+jobs:
+  send:
+    if: github.event_name == 'workflow_dispatch' || vars.AUTO_SEND == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      MODE: ${{ inputs.mode || 'send' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests dnspython cryptography beautifulsoup4
+
+      - name: Check secrets
+        env:
+          LEADS_PASSWORD: ${{ secrets.LEADS_PASSWORD }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SENDER_DETAILS: ${{ secrets.SENDER_DETAILS }}
+        run: |
+          missing=""
+          for v in LEADS_PASSWORD SMTP_USER SMTP_PASSWORD SENDER_DETAILS; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Add these repository secrets first:$missing (see organic_leads/README.md)"
+            exit 1
+          fi
+
+      - name: Load saved state
+        run: |
+          if git fetch --depth=1 origin leads-state 2>/dev/null; then
+            git show FETCH_HEAD:state.enc > state.enc
+            echo "Loaded previous state"
+          else
+            echo "No saved state yet (first run)"
+          fi
+
+      - name: Send emails
+        env:
+          LEADS_PASSWORD: ${{ secrets.LEADS_PASSWORD }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SENDER_DETAILS: ${{ secrets.SENDER_DETAILS }}
+          TEST_TO: ${{ secrets.TEST_TO }}
+        run: |
+          python organic_leads/send_emails.py \
+            --mode "$MODE" \
+            --what "${{ inputs.what || 'auto' }}" \
+            --max-per-day "${{ inputs.max_per_day || '25' }}" \
+            --leads-url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/" \
+            --state state.enc
+
+      - name: Save state
+        # always(): even if sending stopped halfway, keep the record of who
+        # already got an email so nobody is emailed twice.
+        if: always() && env.MODE == 'send' && hashFiles('state.enc') != ''
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          DIR=$(mktemp -d)
+          cp state.enc "$DIR/"
+          cd "$DIR"
+          git init -q -b leads-state
+          git add state.enc
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Outreach state (encrypted)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" leads-state
+          echo "State saved"
