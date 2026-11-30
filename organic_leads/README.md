@@ -30,21 +30,27 @@ found at more than 3 locations is treated as a chain. Edit `CHAIN_BLOCKLIST` and
      only a fraction of Panamanian shops. Create the key in Google Cloud Console and
      enable "Places API (New)". A run makes about 40 requests, which stays inside
      Google's monthly free usage for most accounts. Check current pricing before you enable it.
-2. **Settings → Pages → Build and deployment → Source: "GitHub Actions"**.
-3. Merge this into `main`, then **Actions → Panama Organic Leads → Run workflow**.
-   It also runs by itself on the 1st of each month.
+2. **Actions → Panama Organic Leads → Run workflow.** It also runs by itself on
+   the 1st of each month.
+3. **Once, after the first run has started publishing** (a few minutes in, when the
+   `gh-pages` branch exists): Settings → Pages → Build and deployment →
+   Source: **Deploy from a branch**, Branch: **gh-pages**, folder **/ (root)** → **Save**.
 
 ## Seeing the results
 
 Open **https://nickykapur.github.io/job-scrapper/** on your phone or any computer
-and type your `LEADS_PASSWORD`. You get every business as a card with
+and type your `LEADS_PASSWORD`. The page goes live a few minutes into a run with
+every business found, then updates about every 8 minutes while emails are found.
+A progress bar at the top shows "⏳ Buscando… 40 de 180", then "✅ Búsqueda completa".
+If you leave the page open, a "Hay datos nuevos" button appears when there's a
+newer version. The password is remembered until you close the browser tab. You get every business as a card with
 **Email / WhatsApp / Llamar / Instagram / Web / Mapa** buttons, a search box,
 a "Solo con email" filter, **Descargar CSV** (opens in Excel or Google Sheets) and
 **Copiar todos los emails**.
 
 The page is public (the repository is public), but the leads inside it are encrypted
 (AES-256). Without the password the page shows nothing. Search engines are told not
-to index it. Each run replaces the page with fresh results.
+to index it. Each run replaces the page with fresh results. If a run finds no businesses at all (the map servers were down), it stops without touching the page.
 
 Run it locally instead:
 ```bash

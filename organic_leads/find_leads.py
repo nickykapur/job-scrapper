@@ -275,7 +275,18 @@ def main() -> int:
     ap.add_argument("--min-score", type=int, default=2,
                     help="relevance threshold; 0 keeps every non-chain food business")
     ap.add_argument("--max-sites", type=int, default=250, help="cap on websites crawled")
+    ap.add_argument("--site-dir", default="",
+                    help="also write the encrypted results page here, updating it as "
+                         "the run goes (needs LEADS_PASSWORD); pushed to gh-pages in Actions")
+    ap.add_argument("--publish-every", type=float, default=480,
+                    help="seconds between page updates during the run")
     args = ap.parse_args()
+
+    pub = None
+    if args.site_dir:
+        from publish import Publisher
+        pub = Publisher(args.site_dir, os.environ["LEADS_PASSWORD"], COLUMNS,
+                        every=args.publish_every)
 
     print("1) OpenStreetMap discovery…")
     osm = fetch_osm()
@@ -305,25 +316,43 @@ def main() -> int:
         print(f"   {k}: {v}")
     print(f"   {len(leads)} small/medium businesses kept")
 
-    if not args.no_crawl:
-        crawler = PoliteCrawler()
-        targets = [l for l in leads if l["website"]][: args.max_sites]
-        print(f"3) Crawling {len(targets)} websites (2-5 s between requests)…")
-        for i, l in enumerate(targets, 1):
-            res = crawler.crawl(l["website"])
-            existing = set(filter(None, l["emails"].split(";")))
-            l["emails"] = ";".join(rank_emails(existing | res["emails"], l["website"]))
-            l["whatsapp"] = ";".join(sorted(res["whatsapp"]))
-            l["instagram"] = l["instagram"] or ";".join(sorted(res["instagram"]))
-            l["crawl_status"] = res["status"]
-            if i % 20 == 0:
-                print(f"   {i}/{len(targets)} done")
+    targets = [] if args.no_crawl else [l for l in leads if l["website"]][: args.max_sites]
+    if pub:  # first version of the page: every business, emails still to come
+        pub.publish(leads, {"state": "running", "checked": 0, "total": len(targets)},
+                    force=True)
+
+    try:
+        if targets:
+            crawler = PoliteCrawler()
+            print(f"3) Crawling {len(targets)} websites (2-5 s between requests)…")
+            for i, l in enumerate(targets, 1):
+                res = crawler.crawl(l["website"])
+                existing = set(filter(None, l["emails"].split(";")))
+                l["emails"] = ";".join(rank_emails(existing | res["emails"], l["website"]))
+                l["whatsapp"] = ";".join(sorted(res["whatsapp"]))
+                l["instagram"] = l["instagram"] or ";".join(sorted(res["instagram"]))
+                l["crawl_status"] = res["status"]
+                if i % 20 == 0:
+                    print(f"   {i}/{len(targets)} done")
+                if pub and i < len(targets):
+                    pub.publish(leads, {"state": "running", "checked": i, "total": len(targets)})
+
+    except BaseException:
+        if pub:  # leave an honest status on the page, then fail the run
+            done = sum(1 for l in targets if l.get("crawl_status"))
+            pub.publish(leads, {"state": "stopped", "checked": done, "total": len(targets)},
+                        force=True)
+        raise
 
     with open(args.out, "w", newline="", encoding="utf-8-sig") as f:  # BOM: Excel-friendly
         w = csv.DictWriter(f, fieldnames=COLUMNS, extrasaction="ignore")
         w.writeheader()
         for l in leads:
             w.writerow({c: l.get(c, "") for c in COLUMNS})
+
+    if pub:
+        pub.publish(leads, {"state": "done", "checked": len(targets), "total": len(targets)},
+                    force=True)
 
     # Counts only: the repository's Actions logs are public.
     with_email = sum(1 for l in leads if l.get("emails"))

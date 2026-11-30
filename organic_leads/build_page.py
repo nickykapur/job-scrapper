@@ -22,20 +22,29 @@ from crypto_util import decrypt_json, encrypt_json  # noqa: E402
 TEMPLATE = Path(__file__).resolve().parent / "page_template.html"
 
 
-def build(csv_path: str, out_path: str, password: str) -> None:
-    with open(csv_path, encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
-        rows, columns = list(reader), reader.fieldnames or []
-
+def build_rows(rows: list[dict], columns: list[str], out_path: str, password: str,
+               status: dict | None = None) -> None:
+    """Write the page. `status` (counts only, not encrypted) is shown above the
+    password box, e.g. {"state": "running", "checked": 40, "total": 180}."""
+    now = datetime.now(timezone.utc)
     payload = json.dumps({
-        "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "generated": now.strftime("%Y-%m-%d"),
+        "updated": now.isoformat(timespec="seconds"),
+        "status": status or {"state": "done"},
         "columns": columns, **encrypt_json(rows, password),
     })
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(TEMPLATE.read_text(encoding="utf-8").replace("__PAYLOAD__", payload),
                    encoding="utf-8")
-    print(f"Encrypted page with {len(rows)} leads written to {out}")
+
+
+def build(csv_path: str, out_path: str, password: str) -> None:
+    with open(csv_path, encoding="utf-8-sig") as f:
+        reader = csv.DictReader(f)
+        rows, columns = list(reader), reader.fieldnames or []
+    build_rows(rows, columns, out_path, password)
+    print(f"Encrypted page with {len(rows)} leads written to {out_path}")
 
 
 def read_page(html: str, password: str) -> list[dict]:

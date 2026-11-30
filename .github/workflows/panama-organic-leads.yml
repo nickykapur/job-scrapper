@@ -4,13 +4,18 @@ name: Panama Organic Leads
 # City and extracts their contact emails. See organic_leads/README.md.
 #
 # Results: https://nickykapur.github.io/job-scrapper/ (open it, type the password).
+# The page goes live a few minutes into the run, with every business found,
+# and is republished about every 8 minutes as emails are found, with a
+# progress bar at the top.
 #
 # THIS REPOSITORY IS PUBLIC, and so is its Pages site. So the script logs
 # counts only, and the leads are encrypted (AES-256-GCM) inside the page;
 # the browser decrypts them with the LEADS_PASSWORD secret. The run fails if
 # that secret is missing rather than publish anything in the clear.
 #
-# One-time: Settings > Pages > Build and deployment > Source: "GitHub Actions".
+# One-time, after the first run has created the gh-pages branch:
+# Settings > Pages > Build and deployment > Source: "Deploy from a branch",
+# Branch: gh-pages, folder: / (root) > Save.
 
 on:
   workflow_dispatch:
@@ -28,7 +33,7 @@ on:
     - cron: '17 5 1 * *'
 
 permissions:
-  contents: read
+  contents: write   # to push the encrypted page to the gh-pages branch
 
 concurrency:
   group: panama-leads-pages
@@ -51,7 +56,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install requests beautifulsoup4
+        run: pip install requests beautifulsoup4 cryptography
 
       - name: Check encryption secret
         env:
@@ -62,41 +67,15 @@ jobs:
             exit 1
           fi
 
-      - name: Find leads
+      - name: Find leads and publish the page as it goes
         env:
           GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
+          LEADS_PASSWORD: ${{ secrets.LEADS_PASSWORD }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           python organic_leads/find_leads.py \
             --out leads.csv \
+            --site-dir site \
             --min-score "${{ inputs.min_score || '2' }}" \
             --max-sites "${{ inputs.max_sites || '250' }}"
-
-      - name: Build password-protected page
-        env:
-          LEADS_PASSWORD: ${{ secrets.LEADS_PASSWORD }}
-        run: |
-          pip install cryptography
-          mkdir -p site
-          python organic_leads/build_page.py leads.csv site/index.html
-          touch site/.nojekyll
-          printf 'User-agent: *\nDisallow: /\n' > site/robots.txt
           rm -f leads.csv   # only the encrypted page leaves this machine
-
-      - name: Upload page for GitHub Pages
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-
-  publish:
-    needs: find-leads
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - name: Publish to GitHub Pages
-        id: deploy
-        uses: actions/deploy-pages@v4

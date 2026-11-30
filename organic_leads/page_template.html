@@ -36,6 +36,12 @@
   .links a { font-size:.85rem; padding:6px 10px; }
   .email { overflow-wrap:anywhere; font-size:.9rem; }
   #err { color:#c0392b; min-height:1.4em; }
+  .status { border-radius:10px; padding:10px 14px; margin:12px 0; font-size:.95rem;
+            border:1px solid var(--line); background:var(--card); }
+  .status.running { border-color:#d9a400; }
+  .bar { height:6px; background:var(--line); border-radius:3px; margin-top:8px; overflow:hidden; }
+  .bar > i { display:block; height:100%; background:var(--accent); }
+  #fresh { display:none; width:100%; margin:8px 0; }
   label { user-select:none; }
 </style>
 </head>
@@ -43,6 +49,8 @@
 <main>
   <h1>Panama organic leads</h1>
   <p class="muted" id="gen"></p>
+  <div id="status" class="status"></div>
+  <button id="fresh" class="primary">Hay datos nuevos – actualizar</button>
 
   <section id="lock" class="box">
     <p>Escribe la contraseña (<code>LEADS_PASSWORD</code>) para ver los contactos.</p>
@@ -77,7 +85,31 @@
 <script id="payload" type="application/json">__PAYLOAD__</script>
 <script>
 const P = JSON.parse(document.getElementById('payload').textContent);
-document.getElementById('gen').textContent = 'Actualizado: ' + P.generated;
+const upd = new Date(P.updated || P.generated);
+const fmt = d => d.toLocaleString('es-PA', { dateStyle: 'medium', timeStyle: 'short' });
+document.getElementById('gen').textContent = 'Actualizado: ' + fmt(upd);
+(function showStatus() {
+  const st = P.status || { state: 'done' }, box = document.getElementById('status');
+  if (st.state === 'running') {
+    box.classList.add('running');
+    const pct = st.total ? Math.round(100 * st.checked / st.total) : 0;
+    box.textContent = st.total
+      ? `⏳ Buscando emails… ${st.checked} de ${st.total} sitios web revisados (${pct}%). ` +
+        'La página se actualiza cada ~8 minutos.'
+      : '⏳ Buscando… la lista se completará en unos minutos.';
+    const bar = document.createElement('div'); bar.className = 'bar';
+    const fill = document.createElement('i'); fill.style.width = pct + '%';
+    bar.append(fill); box.append(bar);
+  } else if (st.state === 'stopped') {
+    box.classList.add('running');
+    box.textContent = `⚠️ La búsqueda se detuvo antes de terminar (${st.checked} de ${st.total} ` +
+      'sitios revisados). Estos son resultados parciales; vuelve a ejecutarla en GitHub.';
+  } else {
+    box.textContent = '✅ Búsqueda completa.';
+  }
+})();
+let savedPw = null;
+try { savedPw = sessionStorage.getItem('leadsPw'); } catch (_) {}
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 let rows = [];
 
@@ -90,20 +122,38 @@ async function decrypt(pw) {
   return JSON.parse(new TextDecoder().decode(plain));
 }
 
-document.getElementById('f').addEventListener('submit', async e => {
-  e.preventDefault();
+async function unlock(pw, quiet) {
   const err = document.getElementById('err');
-  err.textContent = 'Abriendo…';
+  if (!quiet) err.textContent = 'Abriendo…';
   try {
-    rows = await decrypt(document.getElementById('pw').value);
+    rows = await decrypt(pw);
   } catch (_) {
-    err.textContent = 'Contraseña incorrecta.';
+    err.textContent = quiet ? '' : 'Contraseña incorrecta.';
+    try { sessionStorage.removeItem('leadsPw'); } catch (_) {}
     return;
   }
+  try { sessionStorage.setItem('leadsPw', pw); } catch (_) {}
   document.getElementById('lock').hidden = true;
   document.getElementById('app').hidden = false;
   stats(); render();
+}
+document.getElementById('f').addEventListener('submit', e => {
+  e.preventDefault();
+  unlock(document.getElementById('pw').value, false);
 });
+if (savedPw) unlock(savedPw, true);
+
+// While the search runs, look for a newer version every 2 minutes.
+if ((P.status || {}).state === 'running') {
+  setInterval(async () => {
+    try {
+      const r = await fetch(location.pathname + '?t=' + Date.now(), { cache: 'no-store' });
+      const m = (await r.text()).match(/"updated": "([^"]+)"/);
+      if (m && m[1] !== P.updated) document.getElementById('fresh').style.display = 'block';
+    } catch (_) {}
+  }, 120000);
+}
+document.getElementById('fresh').addEventListener('click', () => location.reload());
 
 const emails = r => (r.emails || '').split(';').filter(Boolean);
 function waNumber(r) {
