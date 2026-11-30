@@ -251,9 +251,8 @@ def compose(to: str, business: str, tname: str, datos: dict, user: str,
             note: str = "") -> EmailMessage:
     subject_t, body_t = load_template(HERE / "templates" / f"{tname}.txt")
     msg = EmailMessage()
+    # A person's name, not a company's: it reads as a personal email.
     from_name = datos.get("tu_nombre") or datos.get("nombre_granja") or ""
-    if datos.get("nombre_granja") and datos.get("tu_nombre"):
-        from_name = f'{datos["tu_nombre"]} - {datos["nombre_granja"]}'
     msg["From"] = formataddr((from_name, user))
     msg["To"] = to
     msg["Subject"] = subject_prefix + render(subject_t, business, datos)

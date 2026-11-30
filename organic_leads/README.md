@@ -69,7 +69,7 @@ still have `phone`/`whatsapp`/`instagram`, so contact them there by hand.
 
 ## Email templates (Spanish)
 
-- `templates/primer_contacto.txt`: first contact, offering a free sample
+- `templates/primer_contacto.txt`: first contact, written personally by you (first person, no footer), offering a sample
 - `templates/seguimiento.txt`: one follow-up, 7 days later, in the same email thread
 
 `{nombre_negocio}` is filled in from each lead. Everything else comes from your

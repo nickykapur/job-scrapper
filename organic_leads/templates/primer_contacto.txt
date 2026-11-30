@@ -1,24 +1,18 @@
-Asunto: Huevos frescos de granja para {nombre_negocio} – proveedor local en Panamá
+Asunto: Huevos frescos para {nombre_negocio}
 
-Buenos días, equipo de {nombre_negocio}:
+Buenos días,
 
-Mi nombre es {tu_nombre} y tengo una pequeña granja en {ubicacion_granja}. Producimos {productos} y estamos buscando tiendas y negocios en la Ciudad de Panamá que compartan nuestra forma de trabajar: productos frescos, naturales y de origen local.
+Me llamo {tu_nombre} y tengo una pequeña granja en {ubicacion_granja}, donde produzco {productos}. Estoy buscando tiendas en la ciudad que valoren los productos frescos y locales, y {nombre_negocio} me pareció justo el tipo de lugar donde me gustaría que estuvieran.
 
-Les escribo porque {nombre_negocio} es justo el tipo de negocio con el que nos gustaría colaborar. Lo que les podemos ofrecer:
+Entrego directamente en el local {frecuencia_entrega}, sin intermediarios, con precio de mayorista y sin compromisos largos. Me adapto a las cantidades que necesiten.
 
-  • Entrega directa en su local {frecuencia_entrega}, sin intermediarios.
-  • Pedidos flexibles, sin contratos largos.
-  • Precio mayorista para revendedores y restaurantes.
+Si les interesa, con mucho gusto les llevo una muestra para que la prueben. ¿Me podrían decir con quién puedo hablar, o cuándo les quedaría bien que pase?
 
-Con gusto les llevo una muestra sin costo para que la prueben ustedes y sus clientes. ¿Les parecería bien coordinar una visita corta la próxima semana?
+Pueden responderme por aquí o escribirme al WhatsApp {tu_whatsapp}.
 
-Pueden responder a este correo o escribirme por WhatsApp al {tu_whatsapp}.
+Y si no es de su interés, no se preocupen: con una respuesta corta me basta y no los vuelvo a molestar.
 
-Saludos cordiales,
+Saludos,
 
 {tu_nombre}
-{nombre_granja}
 {tu_whatsapp}
-
-—
-Si prefieren no recibir más correos de nuestra parte, respondan con la palabra "BAJA" y no les volveremos a escribir.
