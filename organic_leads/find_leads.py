@@ -119,7 +119,7 @@ def overpass_query() -> str:
   nwr["amenity"~"^(restaurant|cafe)$"]["organic"~"yes|only"]{b};
   nwr["amenity"~"^(restaurant|cafe)$"]["diet:vegan"~"yes|only"]{b};
   nwr["amenity"~"^(restaurant|cafe)$"]["diet:vegetarian"~"yes|only"]{b};
-  nwr["amenity"~"^(restaurant|cafe)$"]["name"~"(?i)(organic|org[aá]nic|natural|saludable|healthy|brunch|farm|granja|vegan|bio)"]{b};
+  nwr["amenity"~"^(restaurant|cafe)$"]["name"~"organic|org[aá]nic|natural|saludable|healthy|brunch|farm|granja|vegan|bio",i]{b};
   nwr["amenity"="marketplace"]{b};
 );
 out center tags;
@@ -160,20 +160,32 @@ def fetch_osm() -> list[dict] | None:
         for url in OVERPASS_URLS:
             host = url.split("/")[2]
             try:
-                r = requests.post(url, data={"data": q}, timeout=200,
+                r = requests.post(url, data={"data": q}, timeout=150,
                                   headers={"User-Agent": "PanamaOrganicLeads/1.0"})
-                if r.status_code == 200:
-                    data = r.json()
-                    if data.get("remark", "").lower().startswith(("runtime error", "error")):
-                        print(f"  {host}: server-side error, trying next")
-                    else:
-                        print(f"  {host}: OK")
-                        return parse_osm(data.get("elements", []))
-                else:
-                    print(f"  {host}: HTTP {r.status_code}, trying next")
             except (requests.RequestException, ValueError) as e:
                 print(f"  {host}: {type(e).__name__}, trying next")
-            time.sleep(5)
+                time.sleep(5)
+                continue
+            if r.status_code == 400:
+                # The query itself is wrong: retrying can't help. Show why.
+                msg = re.sub(r"<[^>]+>", " ", r.text)
+                msg = " ".join(msg.split())[:400]
+                raise SystemExit(f"::error::Overpass rejected the query (HTTP 400): {msg}")
+            if r.status_code != 200:
+                print(f"  {host}: HTTP {r.status_code}, trying next")
+                time.sleep(5)
+                continue
+            try:
+                data = r.json()
+            except ValueError:
+                print(f"  {host}: invalid JSON, trying next")
+                continue
+            remark = data.get("remark", "")
+            if remark and not data.get("elements"):
+                print(f"  {host}: server remark: {remark[:200]}, trying next")
+                continue
+            print(f"  {host}: OK")
+            return parse_osm(data.get("elements", []))
         wait = 60 * (rnd + 1)
         if rnd < OVERPASS_ROUNDS - 1:
             print(f"  all servers busy; waiting {wait}s before round {rnd + 2}")
