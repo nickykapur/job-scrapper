@@ -22,18 +22,29 @@ Romero, Machetazo, PriceSmart, fast-food…), OSM `brand:wikidata` tags, and any
 found at more than 3 locations is treated as a chain. Edit `CHAIN_BLOCKLIST` and
 `MAX_BRANCHES` in `find_leads.py` to adjust.
 
-## One-time setup (GitHub)
+## One-time setup (GitHub, all from the browser, nothing to install)
 
 1. **Settings → Secrets and variables → Actions → New repository secret**
-   - `LEADS_PASSWORD`: any strong password. The results are encrypted with it.
-     *Required*: this repository is public, so its artifacts can be downloaded by others.
+   - `LEADS_PASSWORD`: a long password (e.g. 4–5 random words). It unlocks the results page.
    - `GOOGLE_PLACES_API_KEY`: *optional but recommended*. OpenStreetMap alone covers
      only a fraction of Panamanian shops. Create the key in Google Cloud Console and
      enable "Places API (New)". A run makes about 40 requests, which stays inside
      Google's monthly free usage for most accounts. Check current pricing before you enable it.
-2. **Actions → Panama Organic Leads → Run workflow.** It also runs by itself on the 1st of each month.
-3. Download the `panama-organic-leads` artifact, then open the `.7z` with
-   [7-Zip](https://www.7-zip.org/) (Windows) or Keka (Mac) using your `LEADS_PASSWORD`.
+2. **Settings → Pages → Build and deployment → Source: "GitHub Actions"**.
+3. Merge this into `main`, then **Actions → Panama Organic Leads → Run workflow**.
+   It also runs by itself on the 1st of each month.
+
+## Seeing the results
+
+Open **https://nickykapur.github.io/job-scrapper/** on your phone or any computer
+and type your `LEADS_PASSWORD`. You get every business as a card with
+**Email / WhatsApp / Llamar / Instagram / Web / Mapa** buttons, a search box,
+a "Solo con email" filter, **Descargar CSV** (opens in Excel or Google Sheets) and
+**Copiar todos los emails**.
+
+The page is public (the repository is public), but the leads inside it are encrypted
+(AES-256). Without the password the page shows nothing. Search engines are told not
+to index it. Each run replaces the page with fresh results.
 
 Run it locally instead:
 ```bash

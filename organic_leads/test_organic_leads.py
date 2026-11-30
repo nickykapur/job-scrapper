@@ -73,6 +73,24 @@ def test_templates_render():
         assert "Deli Sano" in out and "{" not in out, name
 
 
+def test_page_encryption_roundtrip(tmp_path=None):
+    import base64, csv, json, re, tempfile
+    from hashlib import pbkdf2_hmac
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from build_page import build
+    d = Path(tmp_path or tempfile.mkdtemp())
+    with open(d / "l.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerows([["name", "emails"], ["Tienda Ñ", "a@b.pa"]])
+    build(str(d / "l.csv"), str(d / "i.html"), "pw")
+    html = (d / "i.html").read_text(encoding="utf-8")
+    assert "a@b.pa" not in html and "Tienda" not in html  # nothing in the clear
+    p = json.loads(re.search(r'id="payload"[^>]*>(.*?)</script>', html, re.S).group(1))
+    key = pbkdf2_hmac("sha256", b"pw", base64.b64decode(p["salt"]), p["iter"], dklen=32)
+    rows = json.loads(AESGCM(key).decrypt(base64.b64decode(p["iv"]), base64.b64decode(p["data"]), None))
+    assert rows == [{"name": "Tienda Ñ", "emails": "a@b.pa"}]
+
+
 if __name__ == "__main__":
     for fn in [v for k, v in dict(globals()).items() if k.startswith("test_")]:
         fn()

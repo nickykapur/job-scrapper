@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Panama Leads</title>
+<style>
+  :root { --bg:#f6f5f1; --card:#fff; --ink:#1d2320; --muted:#66706a; --line:#e2e0d8;
+          --accent:#2f6b3f; --accent-ink:#fff; --chip:#eef3ec; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#141714; --card:#1d211e; --ink:#e8ebe6; --muted:#9aa39c; --line:#2e342f;
+            --accent:#7fbf8c; --accent-ink:#0f1a12; --chip:#243026; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .box { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  input[type=password], input[type=search] { width:100%; padding:12px; font-size:1rem;
+         border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); }
+  button, .btn { display:inline-block; padding:10px 14px; border-radius:8px; border:1px solid var(--line);
+         background:var(--card); color:var(--ink); font-size:.95rem; text-decoration:none; cursor:pointer; }
+  button.primary { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:12px 0; }
+  .stats { display:flex; gap:16px; flex-wrap:wrap; margin:16px 0; }
+  .stat b { display:block; font-size:1.4rem; }
+  .lead { background:var(--card); border:1px solid var(--line); border-radius:12px;
+          padding:14px; margin:10px 0; }
+  .lead h2 { font-size:1.05rem; margin:0 0 2px; overflow-wrap:anywhere; }
+  .chip { display:inline-block; background:var(--chip); border-radius:999px; padding:1px 8px;
+          font-size:.8rem; margin-right:4px; }
+  .links { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+  .links a { font-size:.85rem; padding:6px 10px; }
+  .email { overflow-wrap:anywhere; font-size:.9rem; }
+  #err { color:#c0392b; min-height:1.4em; }
+  label { user-select:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Panama organic leads</h1>
+  <p class="muted" id="gen"></p>
+
+  <section id="lock" class="box">
+    <p>Escribe la contraseña (<code>LEADS_PASSWORD</code>) para ver los contactos.</p>
+    <form id="f" class="row">
+      <input id="pw" type="password" autocomplete="current-password" placeholder="Contraseña" required>
+      <button class="primary" type="submit">Abrir</button>
+    </form>
+    <div id="err"></div>
+  </section>
+
+  <section id="app" hidden>
+    <div class="stats">
+      <div class="stat"><b id="sTotal"></b><span class="muted">negocios</span></div>
+      <div class="stat"><b id="sEmail"></b><span class="muted">con email</span></div>
+      <div class="stat"><b id="sWa"></b><span class="muted">con WhatsApp/teléfono</span></div>
+    </div>
+    <div class="row">
+      <button class="primary" id="dl">Descargar CSV (Excel / Google Sheets)</button>
+      <button id="copy">Copiar todos los emails</button>
+    </div>
+    <div class="row">
+      <input id="q" type="search" placeholder="Buscar nombre, zona, tipo…">
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="onlyEmail"> Solo con email</label>
+    </div>
+    <p class="muted" id="count"></p>
+    <div id="list"></div>
+  </section>
+</main>
+
+<script id="payload" type="application/json">__PAYLOAD__</script>
+<script>
+const P = JSON.parse(document.getElementById('payload').textContent);
+document.getElementById('gen').textContent = 'Actualizado: ' + P.generated;
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+let rows = [];
+
+async function decrypt(pw) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: b64(P.salt), iterations: P.iter, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(P.iv) }, key, b64(P.data));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = document.getElementById('err');
+  err.textContent = 'Abriendo…';
+  try {
+    rows = await decrypt(document.getElementById('pw').value);
+  } catch (_) {
+    err.textContent = 'Contraseña incorrecta.';
+    return;
+  }
+  document.getElementById('lock').hidden = true;
+  document.getElementById('app').hidden = false;
+  stats(); render();
+});
+
+const emails = r => (r.emails || '').split(';').filter(Boolean);
+function waNumber(r) {
+  if (r.whatsapp) return r.whatsapp.split(';')[0];
+  const d = (r.phone || '').replace(/\D/g, '').replace(/^507/, '');
+  return /^6\d{7}$/.test(d) ? '507' + d : '';   // Panama mobile numbers start with 6
+}
+function stats() {
+  document.getElementById('sTotal').textContent = rows.length;
+  document.getElementById('sEmail').textContent = rows.filter(r => emails(r).length).length;
+  document.getElementById('sWa').textContent = rows.filter(r => waNumber(r) || r.phone).length;
+}
+function visible() {
+  const q = document.getElementById('q').value.toLowerCase().trim();
+  const only = document.getElementById('onlyEmail').checked;
+  return rows.filter(r => (!only || emails(r).length) &&
+    (!q || [r.name, r.category, r.address, r.emails].join(' ').toLowerCase().includes(q)));
+}
+function el(tag, attrs = {}, text) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function link(href, text) { return el('a', { href, class: 'btn', target: '_blank', rel: 'noopener' }, text); }
+function safeUrl(u) {
+  if (!u) return '';
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; }
+}
+
+function render() {
+  const list = document.getElementById('list');
+  list.replaceChildren();
+  const vis = visible();
+  document.getElementById('count').textContent = `Mostrando ${vis.length} de ${rows.length}`;
+  for (const r of vis) {
+    const card = el('div', { class: 'lead' });
+    card.append(el('h2', {}, r.name));
+    const meta = el('div');
+    meta.append(el('span', { class: 'chip' }, 'score ' + r.score));
+    if (r.category) meta.append(el('span', { class: 'chip' }, r.category.replace(/_/g, ' ')));
+    card.append(meta);
+    if (r.address) card.append(el('div', { class: 'muted' }, r.address));
+    for (const e of emails(r)) card.append(el('div', { class: 'email' }, '✉ ' + e));
+    if (r.phone) card.append(el('div', { class: 'muted' }, '☎ ' + r.phone));
+    const links = el('div', { class: 'links' });
+    const first = emails(r)[0];
+    if (first && /^[^\s@?&#]+@[^\s@?&#]+$/.test(first)) links.append(link('mailto:' + first, 'Email'));
+    const wa = waNumber(r);
+    if (wa) links.append(link('https://wa.me/' + wa, 'WhatsApp'));
+    if (r.phone) links.append(link('tel:' + r.phone.replace(/[^\d+]/g, ''), 'Llamar'));
+    const ig = (r.instagram || '').split(';')[0].replace(/[^A-Za-z0-9_.]/g, '');
+    if (ig) links.append(link('https://www.instagram.com/' + ig + '/', 'Instagram'));
+    const web = safeUrl(r.website);
+    if (web) links.append(link(web, 'Web'));
+    const maps = safeUrl(r.maps_url);
+    if (maps) links.append(link(maps, 'Mapa'));
+    card.append(links);
+    list.append(card);
+  }
+}
+document.getElementById('q').addEventListener('input', render);
+document.getElementById('onlyEmail').addEventListener('change', render);
+
+document.getElementById('dl').addEventListener('click', () => {
+  const cols = P.columns;
+  const esc = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const csv = '﻿' + [cols.join(','), ...visible().map(r => cols.map(c => esc(r[c])).join(','))].join('\r\n');
+  const a = el('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })),
+                      download: 'panama-leads-' + P.generated + '.csv' });
+  document.body.append(a); a.click(); a.remove();
+});
+document.getElementById('copy').addEventListener('click', async ev => {
+  const all = [...new Set(visible().flatMap(r => emails(r).slice(0, 1)))].join(', ');
+  try { await navigator.clipboard.writeText(all); ev.target.textContent = 'Copiado ✓'; }
+  catch { prompt('Copia estos emails:', all); }
+});
+</script>
+</body>
+</html>
