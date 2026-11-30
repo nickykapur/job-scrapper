@@ -6,9 +6,8 @@ Mi nombre es {tu_nombre} y tengo una pequeña granja en {ubicacion_granja}. Prod
 
 Les escribo porque {nombre_negocio} es justo el tipo de negocio con el que nos gustaría colaborar. Lo que les podemos ofrecer:
 
-  • {diferenciador}
   • Entrega directa en su local {frecuencia_entrega}, sin intermediarios.
-  • Pedidos flexibles, desde {pedido_minimo}, sin contratos largos.
+  • Pedidos flexibles, sin contratos largos.
   • Precio mayorista para revendedores y restaurantes.
 
 Con gusto les llevo una muestra sin costo para que la prueben ustedes y sus clientes. ¿Les parecería bien coordinar una visita corta la próxima semana?
@@ -20,7 +19,6 @@ Saludos cordiales,
 {tu_nombre}
 {nombre_granja}
 {tu_whatsapp}
-{tu_web}
 
 —
 Si prefieren no recibir más correos de nuestra parte, respondan con la palabra "BAJA" y no les volveremos a escribir.

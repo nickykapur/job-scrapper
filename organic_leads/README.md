@@ -81,7 +81,7 @@ still have `phone`/`whatsapp`/`instagram`, so contact them there by hand.
    - `SMTP_USER`: your Gmail address
    - `SMTP_PASSWORD`: the App Password
    - `SENDER_DETAILS`: the contents of `templates/datos_remitente.example.json`
-     with your own name, farm, products, minimum order and WhatsApp
+     with your name, farm, location, products, delivery frequency and WhatsApp
    - `TEST_TO` *(optional)*: where test emails go; defaults to your Gmail
 
 ### Using it
