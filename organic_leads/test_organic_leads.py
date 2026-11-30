@@ -69,7 +69,7 @@ def test_templates_render():
         subject, body = load_template(here / name)
         import json
         datos = json.loads((here / "datos_remitente.example.json").read_text())
-        out = render(subject, {"name": "Deli Sano"}, datos) + render(body, {"name": "Deli Sano"}, datos)
+        out = render(subject, "Deli Sano", datos) + render(body, "Deli Sano", datos)
         assert "Deli Sano" in out and "{" not in out, name
 
 

@@ -64,31 +64,60 @@ still have `phone`/`whatsapp`/`instagram`, so contact them there by hand.
 ## Email templates (Spanish)
 
 - `templates/primer_contacto.txt`: first contact, offering a free sample
-- `templates/seguimiento.txt`: follow-up, about a week later
+- `templates/seguimiento.txt`: one follow-up, 7 days later, in the same email thread
 
-Copy `templates/datos_remitente.example.json` to `datos_remitente.json` and fill in
-your name, farm, products, minimum order and WhatsApp. `{nombre_negocio}` is filled
-in from each lead.
+`{nombre_negocio}` is filled in from each lead. Everything else comes from your
+`SENDER_DETAILS` secret (below).
 
-## Sending (dry-run by default)
+## Sending from Gmail (workflow "Panama Leads - Send Emails")
 
-```bash
-cd organic_leads
-python send_emails.py ../leads.csv --datos datos_remitente.json            # writes previews/ only
-export SMTP_HOST=smtp.gmail.com SMTP_PORT=587 SMTP_USER=you@gmail.com SMTP_PASSWORD='app-password'
-python send_emails.py ../leads.csv --datos datos_remitente.json --send --limit 15
-# a week later:
-python send_emails.py ../leads.csv --datos datos_remitente.json \
-  --template templates/seguimiento.txt --only-contacted-with primer_contacto --send
-```
+### One-time setup
+1. **Gmail App Password.** Turn on 2-Step Verification on your Google account, then
+   go to Google Account → Security → *App passwords* and create one named "leads".
+   Copy the 16 letters.
+2. **IMAP on.** In Gmail: Settings → See all settings → Forwarding and POP/IMAP →
+   Enable IMAP. The sender reads your inbox to spot replies, "BAJA" and bounces.
+3. **Repository secrets** (Settings → Secrets and variables → Actions):
+   - `SMTP_USER`: your Gmail address
+   - `SMTP_PASSWORD`: the App Password
+   - `SENDER_DETAILS`: the contents of `templates/datos_remitente.example.json`
+     with your own name, farm, products, minimum order and WhatsApp
+   - `TEST_TO` *(optional)*: where test emails go; defaults to your Gmail
 
-- `sent.csv` records who was mailed, so re-running never sends the same email twice.
-- When someone replies "BAJA", add their address to `suppression.txt`.
-- Keep it to **15–25 emails a day**, from a real address you answer. A new Gmail
-  account that suddenly sends 200 cold emails gets suspended. For volume, use your
-  own domain with SPF/DKIM set up, or a service such as Brevo or Mailgun.
-- Panama's data protection law (Ley 81 de 2019) applies. Write only to business
-  addresses, say who you are, and honor every opt-out at once.
+### Using it
+1. **Actions → Panama Leads - Send Emails → Run workflow → mode: `test`.** It
+   sends you 4 samples (first contact and follow-up for your top 2 leads), marked [PRUEBA].
+   Check they arrive in your **Inbox**, not Spam or Promotions, and read them through.
+   For a second opinion, forward one to mail-tester.com.
+2. Run it with **mode: `send`**. That's real.
+3. To make it automatic: Settings → Secrets and variables → Actions → **Variables** →
+   New variable `AUTO_SEND` = `true`. It then runs Monday to Friday at 9:41 Panama
+   time. Delete the variable to pause.
 
-`leads*.csv`, `sent.csv`, `suppression.txt`, `previews/` and `datos_remitente.json`
-are git-ignored. Don't commit them to this public repository.
+Each run's summary page shows the counts: replies, BAJA, bounces, sent and remaining.
+Read and answer the replies themselves in Gmail as normal.
+
+### How it stays out of spam
+- **Warm-up:** at most 10 emails a day in week 1, 20 in week 2, then 25 (the
+  `max_per_day` input can lower it). Sends are 1–3 minutes apart, on weekday mornings.
+- **Plain text** with the business's name, from your real Gmail through Google's own
+  servers. No links to track, no images, no attachments.
+- **One first email and one follow-up per business, ever.** The follow-up goes only
+  if they haven't answered, and it threads under the first email.
+- **Bad addresses never get sent to.** Domains that can't receive mail are skipped
+  (DNS MX check), and bounced addresses are blocked after the first bounce.
+- **Opt-out:** "BAJA" replies are detected and blocked automatically. A
+  `List-Unsubscribe` header gives Gmail users a one-click "Unsubscribe" link
+  instead of "Report spam".
+- **It stops the moment Gmail pushes back** and tries again the next day.
+- It won't run without inbox access, so a BAJA is never ignored.
+
+Use a Gmail account that's at least a few months old, and reply to people quickly.
+Real conversations are what convince Gmail you're a person, not a bulk sender.
+Panama's data protection law (Ley 81 de 2019) applies: business addresses only,
+say who you are, honor opt-outs. The sender does the last part for you.
+
+### Where the data lives
+Who was emailed, who replied and who opted out is stored **encrypted** (with
+`LEADS_PASSWORD`) in `state.enc` on the `leads-state` branch. Deleting that branch
+resets everything, including the BAJA list, so don't delete it. Logs show counts only.

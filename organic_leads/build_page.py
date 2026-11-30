@@ -8,19 +8,17 @@ page can sit on public GitHub Pages: without the password it shows nothing.
   LEADS_PASSWORD=... python organic_leads/build_page.py leads.csv site/index.html
 """
 
-import base64
 import csv
 import json
 import os
-import secrets
+import re
 import sys
 from datetime import datetime, timezone
-from hashlib import pbkdf2_hmac
 from pathlib import Path
 
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from crypto_util import decrypt_json, encrypt_json  # noqa: E402
 
-ITERATIONS = 600_000
 TEMPLATE = Path(__file__).resolve().parent / "page_template.html"
 
 
@@ -29,21 +27,23 @@ def build(csv_path: str, out_path: str, password: str) -> None:
         reader = csv.DictReader(f)
         rows, columns = list(reader), reader.fieldnames or []
 
-    salt, iv = secrets.token_bytes(16), secrets.token_bytes(12)
-    key = pbkdf2_hmac("sha256", password.encode(), salt, ITERATIONS, dklen=32)
-    data = AESGCM(key).encrypt(iv, json.dumps(rows, ensure_ascii=False).encode(), None)
-
-    b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731
     payload = json.dumps({
         "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-        "columns": columns, "iter": ITERATIONS,
-        "salt": b64(salt), "iv": b64(iv), "data": b64(data),
+        "columns": columns, **encrypt_json(rows, password),
     })
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(TEMPLATE.read_text(encoding="utf-8").replace("__PAYLOAD__", payload),
                    encoding="utf-8")
     print(f"Encrypted page with {len(rows)} leads written to {out}")
+
+
+def read_page(html: str, password: str) -> list[dict]:
+    """Inverse of build(): the lead rows inside a published page."""
+    m = re.search(r'<script id="payload" type="application/json">(.*?)</script>', html, re.S)
+    if not m:
+        raise ValueError("no leads payload in page")
+    return decrypt_json(json.loads(m.group(1)), password)
 
 
 if __name__ == "__main__":

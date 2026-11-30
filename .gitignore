@@ -103,7 +103,5 @@ lighthouserc.json
 # Panama organic leads: personal data, never commit (public repo)
 leads*.csv
 panama-leads-*
-organic_leads/sent.csv
-organic_leads/suppression.txt
-organic_leads/previews/
+state.enc
 organic_leads/datos_remitente.json
