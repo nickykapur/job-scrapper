@@ -1,0 +1,123 @@
+# Panama Organic Leads
+
+Finds **small and medium** organic, natural, gourmet and healthy-food businesses in
+Panama City (shops, delis, naturistas, bakeries, brunch cafés, vegetarian restaurants)
+and extracts their contact email, WhatsApp and Instagram, so you can offer them
+eggs and other farm products. Includes Spanish email templates and a sender.
+
+## How it avoids getting banned
+
+| Step | Source | Why it's safe |
+|---|---|---|
+| Discover businesses | OpenStreetMap (Overpass API) | Open data, one query per run |
+| Discover more (optional) | Google Places API | Official API with a key, so no scraping and nothing to block |
+| Get emails | Each business's **own** website | ≤4 pages per site, robots.txt obeyed, 2–5 s random pause, one request at a time, stops at the first 403/429 |
+
+It never scrapes Google Maps, Google Search, Instagram or Facebook. Those are the
+sites that block scrapers, and scraping them breaks their terms. Each shop's website
+sees only a few requests, like a normal visitor.
+
+**Filtering out big businesses:** a blocklist of chains (Super 99, Riba Smith, Rey,
+Romero, Machetazo, PriceSmart, fast-food…), OSM `brand:wikidata` tags, and any name
+found at more than 3 locations is treated as a chain. Edit `CHAIN_BLOCKLIST` and
+`MAX_BRANCHES` in `find_leads.py` to adjust.
+
+## One-time setup (GitHub, all from the browser, nothing to install)
+
+1. **Settings → Secrets and variables → Actions → New repository secret**
+   - `LEADS_PASSWORD`: a long password (e.g. 4–5 random words). It unlocks the results page.
+   - `GOOGLE_PLACES_API_KEY`: *optional but recommended*. OpenStreetMap alone covers
+     only a fraction of Panamanian shops. Create the key in Google Cloud Console and
+     enable "Places API (New)". A run makes about 40 requests, which stays inside
+     Google's monthly free usage for most accounts. Check current pricing before you enable it.
+2. **Settings → Pages → Build and deployment → Source: "GitHub Actions"**.
+3. Merge this into `main`, then **Actions → Panama Organic Leads → Run workflow**.
+   It also runs by itself on the 1st of each month.
+
+## Seeing the results
+
+Open **https://nickykapur.github.io/job-scrapper/** on your phone or any computer
+and type your `LEADS_PASSWORD`. You get every business as a card with
+**Email / WhatsApp / Llamar / Instagram / Web / Mapa** buttons, a search box,
+a "Solo con email" filter, **Descargar CSV** (opens in Excel or Google Sheets) and
+**Copiar todos los emails**.
+
+The page is public (the repository is public), but the leads inside it are encrypted
+(AES-256). Without the password the page shows nothing. Search engines are told not
+to index it. Each run replaces the page with fresh results.
+
+Run it locally instead:
+```bash
+pip install requests beautifulsoup4
+python organic_leads/find_leads.py --out leads.csv             # full run
+python organic_leads/find_leads.py --out leads.csv --no-crawl  # just list businesses
+```
+
+### CSV columns
+`name, category, score, emails, phone, whatsapp, instagram, website, address, lat, lon, crawl_status, source, maps_url`.
+A higher `score` means a stronger match (organic, natural, gourmet, local, brunch…).
+`emails` puts the best address first: the shop's own domain, then `ventas@`/`info@`.
+
+Many small Panamanian shops have no website, only Instagram or WhatsApp. Those rows
+still have `phone`/`whatsapp`/`instagram`, so contact them there by hand.
+
+## Email templates (Spanish)
+
+- `templates/primer_contacto.txt`: first contact, offering a free sample
+- `templates/seguimiento.txt`: one follow-up, 7 days later, in the same email thread
+
+`{nombre_negocio}` is filled in from each lead. Everything else comes from your
+`SENDER_DETAILS` secret (below).
+
+## Sending from Gmail (workflow "Panama Leads - Send Emails")
+
+### One-time setup
+1. **Gmail App Password.** Turn on 2-Step Verification on your Google account, then
+   go to Google Account → Security → *App passwords* and create one named "leads".
+   Copy the 16 letters.
+2. **IMAP on.** In Gmail: Settings → See all settings → Forwarding and POP/IMAP →
+   Enable IMAP. The sender reads your inbox to spot replies, "BAJA" and bounces.
+3. **Repository secrets** (Settings → Secrets and variables → Actions):
+   - `SMTP_USER`: your Gmail address
+   - `SMTP_PASSWORD`: the App Password
+   - `SENDER_DETAILS`: the contents of `templates/datos_remitente.example.json`
+     with your name, farm, location, products, delivery frequency and WhatsApp
+   - `TEST_TO` *(optional)*: where test emails go; defaults to your Gmail
+
+### Using it
+1. **Actions → Panama Leads - Send Emails → Run workflow → mode: `test`.** It
+   sends you 4 samples (first contact and follow-up for your top 2 leads), marked [PRUEBA].
+   Check they arrive in your **Inbox**, not Spam or Promotions, and read them through.
+   For a second opinion, forward one to mail-tester.com.
+2. Run it with **mode: `send`**. That's real.
+3. To make it automatic: Settings → Secrets and variables → Actions → **Variables** →
+   New variable `AUTO_SEND` = `true`. It then runs Monday to Friday at 9:41 Panama
+   time. Delete the variable to pause.
+
+Each run's summary page shows the counts: replies, BAJA, bounces, sent and remaining.
+Read and answer the replies themselves in Gmail as normal.
+
+### How it stays out of spam
+- **Warm-up:** at most 10 emails a day in week 1, 20 in week 2, then 25 (the
+  `max_per_day` input can lower it). Sends are 1–3 minutes apart, on weekday mornings.
+- **Plain text** with the business's name, from your real Gmail through Google's own
+  servers. No links to track, no images, no attachments.
+- **One first email and one follow-up per business, ever.** The follow-up goes only
+  if they haven't answered, and it threads under the first email.
+- **Bad addresses never get sent to.** Domains that can't receive mail are skipped
+  (DNS MX check), and bounced addresses are blocked after the first bounce.
+- **Opt-out:** "BAJA" replies are detected and blocked automatically. A
+  `List-Unsubscribe` header gives Gmail users a one-click "Unsubscribe" link
+  instead of "Report spam".
+- **It stops the moment Gmail pushes back** and tries again the next day.
+- It won't run without inbox access, so a BAJA is never ignored.
+
+Use a Gmail account that's at least a few months old, and reply to people quickly.
+Real conversations are what convince Gmail you're a person, not a bulk sender.
+Panama's data protection law (Ley 81 de 2019) applies: business addresses only,
+say who you are, honor opt-outs. The sender does the last part for you.
+
+### Where the data lives
+Who was emailed, who replied and who opted out is stored **encrypted** (with
+`LEADS_PASSWORD`) in `state.enc` on the `leads-state` branch. Deleting that branch
+resets everything, including the BAJA list, so don't delete it. Logs show counts only.

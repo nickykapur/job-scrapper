@@ -1,0 +1,100 @@
+name: Panama Organic Leads
+
+# Finds small/medium organic, natural and gourmet food businesses in Panama
+# City and extracts their contact emails. See organic_leads/README.md.
+#
+# Results: https://nickykapur.github.io/job-scrapper/ (open it, type the password).
+#
+# THIS REPOSITORY IS PUBLIC, and so is its Pages site. So the script logs
+# counts only, and the leads are encrypted (AES-256-GCM) inside the page;
+# the browser decrypts them with the LEADS_PASSWORD secret. The run fails if
+# that secret is missing rather than publish anything in the clear.
+#
+# One-time: Settings > Pages > Build and deployment > Source: "GitHub Actions".
+
+on:
+  workflow_dispatch:
+    inputs:
+      min_score:
+        description: 'Relevance threshold (0 = every non-chain food business, 2 = default, 6 = strict)'
+        required: false
+        default: '2'
+      max_sites:
+        description: 'Max websites to crawl for emails'
+        required: false
+        default: '250'
+  schedule:
+    # 1st of each month, 05:17 UTC (00:17 in Panama). Off the hour on purpose.
+    - cron: '17 5 1 * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: panama-leads-pages
+  cancel-in-progress: false
+
+jobs:
+  find-leads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests beautifulsoup4
+
+      - name: Check encryption secret
+        env:
+          LEADS_PASSWORD: ${{ secrets.LEADS_PASSWORD }}
+        run: |
+          if [ -z "$LEADS_PASSWORD" ]; then
+            echo "::error::Set the LEADS_PASSWORD repository secret first (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - name: Find leads
+        env:
+          GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
+        run: |
+          python organic_leads/find_leads.py \
+            --out leads.csv \
+            --min-score "${{ inputs.min_score || '2' }}" \
+            --max-sites "${{ inputs.max_sites || '250' }}"
+
+      - name: Build password-protected page
+        env:
+          LEADS_PASSWORD: ${{ secrets.LEADS_PASSWORD }}
+        run: |
+          pip install cryptography
+          mkdir -p site
+          python organic_leads/build_page.py leads.csv site/index.html
+          touch site/.nojekyll
+          printf 'User-agent: *\nDisallow: /\n' > site/robots.txt
+          rm -f leads.csv   # only the encrypted page leaves this machine
+
+      - name: Upload page for GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  publish:
+    needs: find-leads
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4
