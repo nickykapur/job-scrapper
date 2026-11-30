@@ -1,0 +1,78 @@
+name: Panama Organic Leads
+
+# Finds small/medium organic, natural and gourmet food businesses in Panama
+# City and extracts their contact emails. See organic_leads/README.md.
+#
+# THIS REPOSITORY IS PUBLIC: its Actions logs and artifacts can be seen by
+# others. So the script logs counts only, and the CSV is put in a
+# password-protected 7z archive (AES-256, file names hidden) before upload.
+# The password is the LEADS_PASSWORD repository secret; the run fails if it
+# is missing rather than upload anything in the clear.
+
+on:
+  workflow_dispatch:
+    inputs:
+      min_score:
+        description: 'Relevance threshold (0 = every non-chain food business, 2 = default, 6 = strict)'
+        required: false
+        default: '2'
+      max_sites:
+        description: 'Max websites to crawl for emails'
+        required: false
+        default: '250'
+  schedule:
+    # 1st of each month, 05:17 UTC (00:17 in Panama). Off the hour on purpose.
+    - cron: '17 5 1 * *'
+
+jobs:
+  find-leads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests beautifulsoup4
+
+      - name: Check encryption secret
+        env:
+          LEADS_PASSWORD: ${{ secrets.LEADS_PASSWORD }}
+        run: |
+          if [ -z "$LEADS_PASSWORD" ]; then
+            echo "::error::Set the LEADS_PASSWORD repository secret first (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - name: Find leads
+        env:
+          GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
+        run: |
+          python organic_leads/find_leads.py \
+            --out leads.csv \
+            --min-score "${{ inputs.min_score || '2' }}" \
+            --max-sites "${{ inputs.max_sites || '250' }}"
+
+      - name: Encrypt results
+        env:
+          LEADS_PASSWORD: ${{ secrets.LEADS_PASSWORD }}
+        run: |
+          command -v 7z >/dev/null || sudo apt-get install -y p7zip-full
+          NAME="panama-leads-$(date -u +%Y-%m-%d)"
+          mv leads.csv "$NAME.csv"
+          7z a -t7z -mhe=on -p"$LEADS_PASSWORD" "$NAME.7z" "$NAME.csv" > /dev/null
+          rm -f "$NAME.csv"
+          echo "ARCHIVE=$NAME.7z" >> "$GITHUB_ENV"
+
+      - name: Upload encrypted leads
+        uses: actions/upload-artifact@v4
+        with:
+          name: panama-organic-leads
+          path: ${{ env.ARCHIVE }}
+          retention-days: 30
