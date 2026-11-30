@@ -308,6 +308,8 @@ def main(smtp_factory=smtplib.SMTP) -> int:
     ap.add_argument("--leads-url", required=True)
     ap.add_argument("--state", default="state.enc")
     ap.add_argument("--max-per-day", type=int, default=25)
+    ap.add_argument("--skip-warmup", action="store_true",
+                    help="ignore the 10/20/25 ramp-up and allow --max-per-day today")
     ap.add_argument("--min-score", type=int, default=0)
     ap.add_argument("--followup-days", type=int, default=7)
     ap.add_argument("--min-gap", type=float, default=60)
@@ -358,7 +360,7 @@ def main(smtp_factory=smtplib.SMTP) -> int:
                  "Nothing was sent.")
     save_state(state, state_path, pw)
 
-    limit = daily_limit(state, args.max_per_day, now)
+    limit = args.max_per_day if args.skip_warmup else daily_limit(state, args.max_per_day, now)
     budget = max(0, limit - sent_today(state, now))
 
     queue: list[tuple[str, str, str, str | None]] = []  # to, name, template, reply_to_id
@@ -382,29 +384,46 @@ def main(smtp_factory=smtplib.SMTP) -> int:
 
     sent = {FIRST: 0, FOLLOW: 0}
     stopped = ""
-    if queue:
-        with smtp_factory(os.environ.get("SMTP_HOST", "smtp.gmail.com"),
-                          int(os.environ.get("SMTP_PORT", "587")), timeout=60) as smtp:
-            smtp.starttls()
-            smtp.login(user, smtp_pw)
-            for i, (to, name, tname, reply_id) in enumerate(queue):
-                msg = compose(to, name, tname, datos, user, reply_to_id=reply_id)
+    host = os.environ.get("SMTP_HOST", "smtp.gmail.com")
+    port = int(os.environ.get("SMTP_PORT", "587"))
+
+    def connect():
+        conn = smtp_factory(host, port, timeout=60)
+        conn.starttls()
+        conn.login(user, smtp_pw)
+        return conn
+
+    smtp = connect() if queue else None
+    try:
+        for i, (to, name, tname, reply_id) in enumerate(queue):
+            msg = compose(to, name, tname, datos, user, reply_to_id=reply_id)
+            try:
                 try:
                     smtp.send_message(msg)
-                except smtplib.SMTPRecipientsRefused:
-                    state["suppressed"][to] = "refused"
-                    continue
-                except smtplib.SMTPException as e:
-                    stopped = type(e).__name__  # Gmail pushing back: stop for today
-                    break
-                stamp = today().isoformat()
-                state["first_send"] = state["first_send"] or stamp
-                state["sent"].append({"email": to, "name": name, "template": tname,
-                                      "sent_at": stamp, "message_id": msg["Message-ID"]})
-                save_state(state, state_path, pw)  # after every email: nothing lost on a crash
-                sent[tname] += 1
-                if i < len(queue) - 1:
-                    time.sleep(random.uniform(args.min_gap, args.max_gap))
+                except smtplib.SMTPServerDisconnected:
+                    # Long runs: Gmail drops idle connections between emails.
+                    smtp = connect()
+                    smtp.send_message(msg)
+            except smtplib.SMTPRecipientsRefused:
+                state["suppressed"][to] = "refused"
+                continue
+            except smtplib.SMTPException as e:
+                stopped = type(e).__name__  # Gmail pushing back: stop for today
+                break
+            stamp = today().isoformat()
+            state["first_send"] = state["first_send"] or stamp
+            state["sent"].append({"email": to, "name": name, "template": tname,
+                                  "sent_at": stamp, "message_id": msg["Message-ID"]})
+            save_state(state, state_path, pw)  # after every email: nothing lost on a crash
+            sent[tname] += 1
+            if i < len(queue) - 1:
+                time.sleep(random.uniform(args.min_gap, args.max_gap))
+    finally:
+        if smtp is not None:
+            try:
+                smtp.quit()
+            except (smtplib.SMTPException, OSError):
+                pass
     save_state(state, state_path, pw)
 
     remaining = len(new_candidates(leads, state, args.min_score))

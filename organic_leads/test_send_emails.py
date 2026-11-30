@@ -20,13 +20,20 @@ class FakeSMTP:
     outbox: list = []
     fail_after: int | None = None
 
-    def __init__(self, *a, **k): pass
+    connects = 0
+    drop_once = False
+
+    def __init__(self, *a, **k): FakeSMTP.connects += 1
+    def quit(self): pass
     def __enter__(self): return self
     def __exit__(self, *a): return False
     def starttls(self): pass
     def login(self, u, p): assert u == ME and p == "abcdabcdabcdabcd"
 
     def send_message(self, msg):
+        if FakeSMTP.drop_once:
+            FakeSMTP.drop_once = False
+            raise se.smtplib.SMTPServerDisconnected("idle")
         if FakeSMTP.fail_after is not None and len(FakeSMTP.outbox) >= FakeSMTP.fail_after:
             raise se.smtplib.SMTPDataError(550, b"rate limited")
         FakeSMTP.outbox.append(msg)
@@ -56,11 +63,11 @@ def leads(n):
             for i in range(n)]
 
 
-def run(day, mode="send", what="auto", page=None):
+def run(day, mode="send", what="auto", page=None, extra=()):
     se.today = lambda: day
     se.fetch_leads = lambda url, pw: page
     sys.argv = ["x", "--mode", mode, "--what", what, "--leads-url", "u",
-                "--state", str(STATE), "--min-gap", "0", "--max-gap", "0"]
+                "--state", str(STATE), "--min-gap", "0", "--max-gap", "0", *extra]
     FakeSMTP.outbox = []
     se.main(smtp_factory=FakeSMTP)
     return FakeSMTP.outbox
@@ -132,6 +139,21 @@ def test_full_simulation():
     assert len(se.load_state(STATE, "pw")["sent"]) == before + 3
 
 
+def test_skip_warmup_and_reconnect():
+    global STATE
+    STATE = Path(tempfile.mkdtemp()) / "state.enc"
+    os.environ.update(LEADS_PASSWORD="pw", SMTP_USER=ME, SMTP_PASSWORD="abcdabcdabcdabcd",
+                      SENDER_DETAILS=json.dumps(DATOS))
+    se.imaplib.IMAP4_SSL = FakeIMAP
+    FakeIMAP.inbox = []
+    se.domain_accepts_mail = lambda a: True
+    FakeSMTP.connects, FakeSMTP.drop_once = 0, True
+    out = run(datetime(2026, 12, 1, 9, 41, tzinfo=se.PANAMA), page=leads(89),
+              extra=("--skip-warmup", "--max-per-day", "100"))
+    assert len(out) == 89 and len({m["To"] for m in out}) == 89
+    assert FakeSMTP.connects == 2  # dropped once, reconnected, carried on
+
+
 def test_limits():
     s = se.new_state()
     d = datetime(2026, 12, 1, tzinfo=se.PANAMA)
@@ -144,3 +166,4 @@ def test_limits():
 if __name__ == "__main__":
     test_limits(); print("ok test_limits")
     test_full_simulation(); print("ok test_full_simulation")
+    test_skip_warmup_and_reconnect(); print("ok test_skip_warmup_and_reconnect")
