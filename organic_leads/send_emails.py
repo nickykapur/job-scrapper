@@ -233,11 +233,22 @@ class Defaults(dict):
 
 
 def load_template(path: Path) -> tuple[str, str]:
+    subject, body, _ = load_template_full(path)
+    return subject, body
+
+
+def load_template_full(path: Path) -> tuple[str, str, str]:
+    """(subject, body, sender name). Header lines: optional 'De: Name',
+    then 'Asunto: ...'."""
     text = path.read_text(encoding="utf-8")
-    first, _, body = text.partition("\n")
+    sender = ""
+    first, _, rest = text.partition("\n")
+    if first.lower().startswith("de:"):
+        sender = first.split(":", 1)[1].strip()
+        first, _, rest = rest.partition("\n")
     if not first.lower().startswith("asunto:"):
-        sys.exit(f"{path.name}: first line must be 'Asunto: ...'")
-    return first.split(":", 1)[1].strip(), body.lstrip("\n")
+        sys.exit(f"{path.name}: needs an 'Asunto: ...' line at the top")
+    return first.split(":", 1)[1].strip(), rest.lstrip("\n"), sender
 
 
 def render(template: str, business: str, datos: dict) -> str:
@@ -249,10 +260,10 @@ def render(template: str, business: str, datos: dict) -> str:
 def compose(to: str, business: str, tname: str, datos: dict, user: str,
             reply_to_id: str | None = None, subject_prefix: str = "",
             note: str = "") -> EmailMessage:
-    subject_t, body_t = load_template(HERE / "templates" / f"{tname}.txt")
+    subject_t, body_t, sender = load_template_full(HERE / "templates" / f"{tname}.txt")
     msg = EmailMessage()
     # A person's name, not a company's: it reads as a personal email.
-    from_name = datos.get("tu_nombre") or datos.get("nombre_granja") or ""
+    from_name = sender or datos.get("tu_nombre") or datos.get("nombre_granja") or ""
     msg["From"] = formataddr((from_name, user))
     msg["To"] = to
     msg["Subject"] = subject_prefix + render(subject_t, business, datos)
