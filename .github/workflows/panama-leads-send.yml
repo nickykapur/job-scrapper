@@ -45,6 +45,7 @@ jobs:
     timeout-minutes: 120
     env:
       MODE: ${{ inputs.mode || 'send' }}
+      PYTHONUNBUFFERED: '1'   # show progress in the log live, not at the end
 
     steps:
       - name: Checkout code

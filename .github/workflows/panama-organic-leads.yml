@@ -38,6 +38,8 @@ jobs:
   find-leads:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      PYTHONUNBUFFERED: '1'   # show progress in the log live, not at the end
 
     steps:
       - name: Checkout code
