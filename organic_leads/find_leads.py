@@ -40,10 +40,15 @@ from email_extract import PoliteCrawler, rank_emails  # noqa: E402
 BBOX = {"south": 8.93, "west": -79.60, "north": 9.10, "east": -79.38}
 MAX_BRANCHES = 3
 
+# Public Overpass servers are often busy (HTTP 429/502/504), so try several,
+# several times, with growing pauses.
 OVERPASS_URLS = (
     "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
 )
+OVERPASS_ROUNDS = 4
 
 # Google Places text searches (Spanish first: that's how shops list themselves).
 PLACES_QUERIES = (
@@ -148,19 +153,32 @@ def parse_osm(elements: list[dict]) -> list[dict]:
     return leads
 
 
-def fetch_osm() -> list[dict]:
+def fetch_osm() -> list[dict] | None:
+    """Leads from OpenStreetMap, or None if every server failed every time."""
     q = overpass_query()
-    for url in OVERPASS_URLS:
-        try:
-            r = requests.post(url, data={"data": q}, timeout=180,
-                              headers={"User-Agent": "PanamaOrganicLeads/1.0"})
-            if r.status_code == 200:
-                return parse_osm(r.json().get("elements", []))
-            print(f"  Overpass {url} -> HTTP {r.status_code}, trying next mirror")
-        except (requests.RequestException, ValueError) as e:
-            print(f"  Overpass {url} failed: {type(e).__name__}")
-        time.sleep(10)
-    return []
+    for rnd in range(OVERPASS_ROUNDS):
+        for url in OVERPASS_URLS:
+            host = url.split("/")[2]
+            try:
+                r = requests.post(url, data={"data": q}, timeout=200,
+                                  headers={"User-Agent": "PanamaOrganicLeads/1.0"})
+                if r.status_code == 200:
+                    data = r.json()
+                    if data.get("remark", "").lower().startswith(("runtime error", "error")):
+                        print(f"  {host}: server-side error, trying next")
+                    else:
+                        print(f"  {host}: OK")
+                        return parse_osm(data.get("elements", []))
+                else:
+                    print(f"  {host}: HTTP {r.status_code}, trying next")
+            except (requests.RequestException, ValueError) as e:
+                print(f"  {host}: {type(e).__name__}, trying next")
+            time.sleep(5)
+        wait = 60 * (rnd + 1)
+        if rnd < OVERPASS_ROUNDS - 1:
+            print(f"  all servers busy; waiting {wait}s before round {rnd + 2}")
+            time.sleep(wait)
+    return None
 
 
 # ------------------------------------------------------------------ Google Places
@@ -260,7 +278,10 @@ def main() -> int:
     args = ap.parse_args()
 
     print("1) OpenStreetMap discovery…")
-    leads = fetch_osm()
+    osm = fetch_osm()
+    if osm is None:
+        print("   OpenStreetMap unavailable right now")
+    leads = osm or []
     print(f"   {len(leads)} candidates")
 
     key = os.environ.get("GOOGLE_PLACES_API_KEY")
@@ -271,6 +292,13 @@ def main() -> int:
         leads += places
     else:
         print("2) Google Places skipped (no GOOGLE_PLACES_API_KEY)")
+
+    if not leads:
+        # Fail instead of replacing the results page with an empty one.
+        print("::error::No businesses found: the map servers were unavailable"
+              + ("" if key else " and no GOOGLE_PLACES_API_KEY is set")
+              + ". Nothing was published; run the workflow again later.")
+        return 1
 
     leads, stats = merge_and_filter(leads, args.min_score)
     for k, v in sorted(stats.items()):
