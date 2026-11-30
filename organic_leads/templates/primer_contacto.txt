@@ -6,9 +6,7 @@ Me llamo {tu_nombre} y tengo una pequeña finca en {ubicacion_granja}, donde pro
 
 Entrego directamente en el local {frecuencia_entrega}, sin intermediarios, con precio de mayorista y sin compromisos largos. Me adapto a las cantidades que necesiten.
 
-Si les interesa, con mucho gusto les llevo una muestra para que la prueben. ¿Me podrían decir con quién puedo hablar, o cuándo les quedaría bien que pase?
-
-Pueden responderme por aquí o escribirme al WhatsApp {tu_whatsapp}.
+Si les interesa probar una muestra o hacer un primer pedido, pueden responderme a este correo o escribirme al WhatsApp {tu_whatsapp}. Con gusto estaré en contacto.
 
 Y si no es de su interés, no se preocupen: con una respuesta corta me basta y no los vuelvo a molestar.
 
