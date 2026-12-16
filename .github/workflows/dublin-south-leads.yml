@@ -1,0 +1,74 @@
+name: Dublin South Leads
+
+# Finds independent South Dublin businesses (trades, shops & food, beauty &
+# health) that are on Google Maps / OpenStreetMap but have NO website (or
+# only Facebook/Instagram). See organic_leads/README.md.
+#
+# Results: https://nickykapur.github.io/job-scrapper/dublin/ (type the password).
+# Needs the GOOGLE_PLACES_API_KEY secret for good coverage: one run makes
+# about 60 Google requests.
+#
+# THIS REPOSITORY IS PUBLIC, and so is its Pages site. So the script logs
+# counts only, and the leads are encrypted (AES-256-GCM) inside the page;
+# the browser decrypts them with the LEADS_PASSWORD secret. The run fails if
+# that secret is missing rather than publish anything in the clear.
+#
+# Uses the same gh-pages branch and Pages setting as the Panama page; it
+# only replaces the dublin/ folder.
+
+on:
+  workflow_dispatch:
+    inputs:
+      min_score:
+        description: 'Minimum score (0 = keep all; 5 = only those with an email)'
+        required: false
+        default: '0'
+
+permissions:
+  contents: write   # to push the encrypted page to the gh-pages branch
+
+concurrency:
+  group: leads-pages   # one publisher at a time on gh-pages
+  cancel-in-progress: false
+
+jobs:
+  find-leads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUNBUFFERED: '1'   # show progress in the log live, not at the end
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests beautifulsoup4 cryptography
+
+      - name: Check encryption secret
+        env:
+          LEADS_PASSWORD: ${{ secrets.LEADS_PASSWORD }}
+        run: |
+          if [ -z "$LEADS_PASSWORD" ]; then
+            echo "::error::Set the LEADS_PASSWORD repository secret first (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - name: Find leads and publish the page as it goes
+        env:
+          GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
+          LEADS_PASSWORD: ${{ secrets.LEADS_PASSWORD }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python organic_leads/find_leads.py \
+            --campaign dublin-south \
+            --out leads.csv \
+            --site-dir site \
+            --pages-subdir dublin \
+            --min-score "${{ inputs.min_score || '0' }}"
+          rm -f leads.csv   # only the encrypted page leaves this machine

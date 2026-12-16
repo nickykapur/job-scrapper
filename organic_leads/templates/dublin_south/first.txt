@@ -1,0 +1,16 @@
+From: Danny
+Subject: A website for {nombre_negocio}?
+
+Hi there,
+
+My name is Danny and I build simple websites for local businesses around South Dublin. I came across {nombre_negocio} while looking at local businesses in the area and noticed you don't have a website yet, so I thought I'd get in touch.
+
+These days most people search online before they ring or call in, and a clean, mobile-friendly page with your services, opening hours, photos and a tap-to-call button makes it a lot easier for them to pick you. I keep it simple and affordable, and I look after everything, so there's nothing technical for you to do.
+
+If you're interested, just reply to this email and I'll send you a couple of examples and a price. Happy to have a quick chat as well.
+
+If you'd rather not hear from me again, just reply and let me know and I won't contact you again.
+
+Thanks,
+
+Danny

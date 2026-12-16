@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="es">
+<html lang="__LANG__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Panama Leads</title>
+<title>__TITLE__</title>
 <style>
   :root { --bg:#f6f5f1; --card:#fff; --ink:#1d2320; --muted:#66706a; --line:#e2e0d8;
           --accent:#2f6b3f; --accent-ink:#fff; --chip:#eef3ec; }
@@ -47,35 +47,35 @@
 </head>
 <body>
 <main>
-  <h1>Panama organic leads</h1>
+  <h1>__TITLE__</h1>
   <p class="muted" id="gen"></p>
   <div id="status" class="status"></div>
-  <button id="fresh" class="primary">Hay datos nuevos – actualizar</button>
+  <button id="fresh" class="primary" data-t="fresh"></button>
 
   <section id="lock" class="box">
-    <p>Escribe la contraseña (<code>LEADS_PASSWORD</code>) para ver los contactos.</p>
+    <p><span data-t="enter"></span> (<code>LEADS_PASSWORD</code>)</p>
     <form id="f" class="row">
-      <input id="pw" type="password" autocomplete="current-password" placeholder="Contraseña" required>
-      <button class="primary" type="submit">Abrir</button>
+      <input id="pw" type="password" autocomplete="current-password" data-tp="pw" required>
+      <button class="primary" type="submit" data-t="open"></button>
     </form>
     <div id="err"></div>
   </section>
 
   <section id="app" hidden>
     <div class="stats">
-      <div class="stat"><b id="sTotal"></b><span class="muted">negocios</span></div>
-      <div class="stat"><b id="sEmail"></b><span class="muted">con email</span></div>
-      <div class="stat"><b id="sWa"></b><span class="muted">con WhatsApp/teléfono</span></div>
+      <div class="stat"><b id="sTotal"></b><span class="muted" data-t="businesses"></span></div>
+      <div class="stat"><b id="sEmail"></b><span class="muted" data-t="withEmail"></span></div>
+      <div class="stat"><b id="sWa"></b><span class="muted" data-t="withPhone"></span></div>
     </div>
     <div class="row">
-      <button class="primary" id="dl">Descargar CSV (Excel / Google Sheets)</button>
-      <button id="copy">Copiar todos los emails</button>
+      <button class="primary" id="dl" data-t="download"></button>
+      <button id="copy" data-t="copy"></button>
     </div>
     <div class="row">
-      <input id="q" type="search" placeholder="Buscar nombre, zona, tipo…">
+      <input id="q" type="search" data-tp="search">
     </div>
     <div class="row">
-      <label><input type="checkbox" id="onlyEmail"> Solo con email</label>
+      <label><input type="checkbox" id="onlyEmail"> <span data-t="onlyEmail"></span></label>
     </div>
     <p class="muted" id="count"></p>
     <div id="list"></div>
@@ -85,27 +85,52 @@
 <script id="payload" type="application/json">__PAYLOAD__</script>
 <script>
 const P = JSON.parse(document.getElementById('payload').textContent);
+const LANG = P.lang === 'en' ? 'en' : 'es';
+const T = {
+  es: { fresh: 'Hay datos nuevos – actualizar', enter: 'Escribe la contraseña para ver los contactos',
+        pw: 'Contraseña', open: 'Abrir', businesses: 'negocios', withEmail: 'con email',
+        withPhone: 'con WhatsApp/teléfono', download: 'Descargar CSV (Excel / Google Sheets)',
+        copy: 'Copiar todos los emails', search: 'Buscar nombre, zona, tipo…', onlyEmail: 'Solo con email',
+        updated: 'Actualizado: ', locale: 'es-PA',
+        crawling: (c, t, p) => `⏳ Buscando emails… ${c} de ${t} sitios web revisados (${p}%). La página se actualiza cada ~8 minutos.`,
+        searching: '⏳ Buscando… la lista se completará en unos minutos.',
+        stopped: (c, t) => `⚠️ La búsqueda se detuvo antes de terminar (${c} de ${t} sitios revisados). Estos son resultados parciales; vuelve a ejecutarla en GitHub.`,
+        done: '✅ Búsqueda completa.', opening: 'Abriendo…', wrong: 'Contraseña incorrecta.',
+        showing: (v, t) => `Mostrando ${v} de ${t}`, call: 'Llamar', map: 'Mapa', copied: 'Copiado ✓',
+        copyPrompt: 'Copia estos emails:', social: 'solo redes sociales' },
+  en: { fresh: 'New results available – refresh', enter: 'Enter the password to see the contacts',
+        pw: 'Password', open: 'Open', businesses: 'businesses', withEmail: 'with email',
+        withPhone: 'with phone', download: 'Download CSV (Excel / Google Sheets)',
+        copy: 'Copy all emails', search: 'Search name, area, type…', onlyEmail: 'Only with email',
+        updated: 'Updated: ', locale: 'en-IE',
+        crawling: (c, t, p) => `⏳ Checking websites… ${c} of ${t} done (${p}%). This page updates every ~8 minutes.`,
+        searching: '⏳ Searching… the list will be complete in a few minutes.',
+        stopped: (c, t) => `⚠️ The search stopped before finishing (${c} of ${t}). These are partial results; run it again on GitHub.`,
+        done: '✅ Search complete.', opening: 'Opening…', wrong: 'Wrong password.',
+        showing: (v, t) => `Showing ${v} of ${t}`, call: 'Call', map: 'Map', copied: 'Copied ✓',
+        copyPrompt: 'Copy these emails:', social: 'social media only' },
+}[LANG];
+document.querySelectorAll('[data-t]').forEach(n => { n.textContent = T[n.dataset.t]; });
+document.querySelectorAll('[data-tp]').forEach(n => { n.placeholder = T[n.dataset.tp]; });
 const upd = new Date(P.updated || P.generated);
-const fmt = d => d.toLocaleString('es-PA', { dateStyle: 'medium', timeStyle: 'short' });
-document.getElementById('gen').textContent = 'Actualizado: ' + fmt(upd);
+const fmt = d => d.toLocaleString(T.locale, { dateStyle: 'medium', timeStyle: 'short' });
+document.getElementById('gen').textContent = T.updated + fmt(upd);
 (function showStatus() {
   const st = P.status || { state: 'done' }, box = document.getElementById('status');
   if (st.state === 'running') {
     box.classList.add('running');
     const pct = st.total ? Math.round(100 * st.checked / st.total) : 0;
     box.textContent = st.total
-      ? `⏳ Buscando emails… ${st.checked} de ${st.total} sitios web revisados (${pct}%). ` +
-        'La página se actualiza cada ~8 minutos.'
-      : '⏳ Buscando… la lista se completará en unos minutos.';
+      ? T.crawling(st.checked, st.total, pct)
+      : T.searching;
     const bar = document.createElement('div'); bar.className = 'bar';
     const fill = document.createElement('i'); fill.style.width = pct + '%';
     bar.append(fill); box.append(bar);
   } else if (st.state === 'stopped') {
     box.classList.add('running');
-    box.textContent = `⚠️ La búsqueda se detuvo antes de terminar (${st.checked} de ${st.total} ` +
-      'sitios revisados). Estos son resultados parciales; vuelve a ejecutarla en GitHub.';
+    box.textContent = T.stopped(st.checked, st.total);
   } else {
-    box.textContent = '✅ Búsqueda completa.';
+    box.textContent = T.done;
   }
 })();
 let savedPw = null;
@@ -124,11 +149,11 @@ async function decrypt(pw) {
 
 async function unlock(pw, quiet) {
   const err = document.getElementById('err');
-  if (!quiet) err.textContent = 'Abriendo…';
+  if (!quiet) err.textContent = T.opening;
   try {
     rows = await decrypt(pw);
   } catch (_) {
-    err.textContent = quiet ? '' : 'Contraseña incorrecta.';
+    err.textContent = quiet ? '' : T.wrong;
     try { sessionStorage.removeItem('leadsPw'); } catch (_) {}
     return;
   }
@@ -159,6 +184,10 @@ const emails = r => (r.emails || '').split(';').filter(Boolean);
 function waNumber(r) {
   if (r.whatsapp) return r.whatsapp.split(';')[0];
   const d = (r.phone || '').replace(/\D/g, '').replace(/^507/, '');
+  if (P.region === 'IE') {  // Irish mobiles: 08x xxx xxxx
+    const ie = (r.phone || '').replace(/\D/g, '').replace(/^353/, '0');
+    return /^08\d{8}$/.test(ie) ? '353' + ie.slice(1) : '';
+  }
   return /^6\d{7}$/.test(d) ? '507' + d : '';   // Panama mobile numbers start with 6
 }
 function stats() {
@@ -189,13 +218,14 @@ function render() {
   const list = document.getElementById('list');
   list.replaceChildren();
   const vis = visible();
-  document.getElementById('count').textContent = `Mostrando ${vis.length} de ${rows.length}`;
+  document.getElementById('count').textContent = T.showing(vis.length, rows.length);
   for (const r of vis) {
     const card = el('div', { class: 'lead' });
     card.append(el('h2', {}, r.name));
     const meta = el('div');
     meta.append(el('span', { class: 'chip' }, 'score ' + r.score));
     if (r.category) meta.append(el('span', { class: 'chip' }, r.category.replace(/_/g, ' ')));
+    if (r.crawl_status === 'social-only') meta.append(el('span', { class: 'chip' }, T.social));
     card.append(meta);
     if (r.address) card.append(el('div', { class: 'muted' }, r.address));
     for (const e of emails(r)) card.append(el('div', { class: 'email' }, '✉ ' + e));
@@ -205,13 +235,13 @@ function render() {
     if (first && /^[^\s@?&#]+@[^\s@?&#]+$/.test(first)) links.append(link('mailto:' + first, 'Email'));
     const wa = waNumber(r);
     if (wa) links.append(link('https://wa.me/' + wa, 'WhatsApp'));
-    if (r.phone) links.append(link('tel:' + r.phone.replace(/[^\d+]/g, ''), 'Llamar'));
+    if (r.phone) links.append(link('tel:' + r.phone.replace(/[^\d+]/g, ''), T.call));
     const ig = (r.instagram || '').split(';')[0].replace(/[^A-Za-z0-9_.]/g, '');
     if (ig) links.append(link('https://www.instagram.com/' + ig + '/', 'Instagram'));
     const web = safeUrl(r.website);
     if (web) links.append(link(web, 'Web'));
     const maps = safeUrl(r.maps_url);
-    if (maps) links.append(link(maps, 'Mapa'));
+    if (maps) links.append(link(maps, T.map));
     card.append(links);
     list.append(card);
   }
@@ -229,8 +259,8 @@ document.getElementById('dl').addEventListener('click', () => {
 });
 document.getElementById('copy').addEventListener('click', async ev => {
   const all = [...new Set(visible().flatMap(r => emails(r).slice(0, 1)))].join(', ');
-  try { await navigator.clipboard.writeText(all); ev.target.textContent = 'Copiado ✓'; }
-  catch { prompt('Copia estos emails:', all); }
+  try { await navigator.clipboard.writeText(all); ev.target.textContent = T.copied; }
+  catch { prompt(T.copyPrompt, all); }
 });
 </script>
 </body>

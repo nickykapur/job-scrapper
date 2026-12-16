@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Send the Spanish outreach emails through Gmail, built to stay out of spam.
 
-Runs from GitHub Actions (workflow "Panama Leads - Send Emails"). Each run:
+Runs from GitHub Actions ("Panama Leads - Send Emails", "Dublin South - Send
+Emails"). Each run:
 
   1. reads the leads from the encrypted results page,
   2. checks your Gmail inbox (IMAP): replies stop follow-ups, "BAJA" replies
@@ -48,9 +49,18 @@ from build_page import read_page  # noqa: E402
 from crypto_util import decrypt_json, encrypt_json  # noqa: E402
 
 PANAMA = timezone(timedelta(hours=-5))
+TZ = PANAMA                       # set from --timezone
+TEMPLATES = HERE / "templates"    # set from --templates
+TEST_LABEL = "PRUEBA"             # set from --test-label
+TITLE = "Panama leads"            # set from --title
+# Template ids as stored in the state file. File names: <id>.txt, or the
+# English aliases first.txt / followup.txt.
 FIRST, FOLLOW = "primer_contacto", "seguimiento"
+ALIASES = {FIRST: "first", FOLLOW: "followup"}
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,24}")
-BAJA_RE = re.compile(r"\b(baja|unsubscribe|no me escriban|no nos escriban|remover|eliminar)\b",
+BAJA_RE = re.compile(r"\b(baja|unsubscribe|no me escriban|no nos escriban|remover|eliminar|"
+                     r"remove me|take me off|stop emailing|don'?t (?:email|contact) (?:me|us)|"
+                     r"not interested)\b",
                      re.IGNORECASE)
 BOUNCE_FROM = ("mailer-daemon", "postmaster")
 
@@ -74,7 +84,7 @@ def save_state(state: dict, path: Path, password: str) -> None:
 
 
 def today() -> datetime:
-    return datetime.now(PANAMA)
+    return datetime.now(TZ)
 
 
 def daily_limit(state: dict, cap: int, now: datetime) -> int:
@@ -88,7 +98,7 @@ def daily_limit(state: dict, cap: int, now: datetime) -> int:
 def sent_today(state: dict, now: datetime) -> int:
     d = now.date()
     return sum(1 for s in state["sent"]
-               if datetime.fromisoformat(s["sent_at"]).astimezone(PANAMA).date() == d)
+               if datetime.fromisoformat(s["sent_at"]).astimezone(TZ).date() == d)
 
 
 # ---------------------------------------------------------------- inbox
@@ -232,6 +242,11 @@ class Defaults(dict):
         return "{" + key + "}"
 
 
+def template_path(tname: str) -> Path:
+    p = TEMPLATES / f"{tname}.txt"
+    return p if p.exists() else TEMPLATES / f"{ALIASES.get(tname, tname)}.txt"
+
+
 def load_template(path: Path) -> tuple[str, str]:
     subject, body, _ = load_template_full(path)
     return subject, body
@@ -243,10 +258,10 @@ def load_template_full(path: Path) -> tuple[str, str, str]:
     text = path.read_text(encoding="utf-8")
     sender = ""
     first, _, rest = text.partition("\n")
-    if first.lower().startswith("de:"):
+    if first.lower().startswith(("de:", "from:")):
         sender = first.split(":", 1)[1].strip()
         first, _, rest = rest.partition("\n")
-    if not first.lower().startswith("asunto:"):
+    if not first.lower().startswith(("asunto:", "subject:")):
         sys.exit(f"{path.name}: needs an 'Asunto: ...' line at the top")
     return first.split(":", 1)[1].strip(), rest.lstrip("\n"), sender
 
@@ -260,7 +275,7 @@ def render(template: str, business: str, datos: dict) -> str:
 def compose(to: str, business: str, tname: str, datos: dict, user: str,
             reply_to_id: str | None = None, subject_prefix: str = "",
             note: str = "") -> EmailMessage:
-    subject_t, body_t, sender = load_template_full(HERE / "templates" / f"{tname}.txt")
+    subject_t, body_t, sender = load_template_full(template_path(tname))
     msg = EmailMessage()
     # A person's name, not a company's: it reads as a personal email.
     from_name = sender or datos.get("tu_nombre") or datos.get("nombre_granja") or ""
@@ -280,7 +295,7 @@ def compose(to: str, business: str, tname: str, datos: dict, user: str,
 def missing_placeholders(datos: dict) -> set[str]:
     missing = set()
     for t in (FIRST, FOLLOW):
-        s, b = load_template(HERE / "templates" / f"{t}.txt")
+        s, b = load_template(template_path(t))
         missing |= set(re.findall(r"\{(\w+)\}", s + b)) - set(datos) - {"nombre_negocio"}
     return missing
 
@@ -297,7 +312,7 @@ def summary(lines: list[str]) -> None:
         print(line)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-            f.write("### Panama leads – emails\n\n" + "\n".join(f"- {l}" for l in lines) + "\n")
+            f.write(f"### {TITLE} – emails\n\n" + "\n".join(f"- {l}" for l in lines) + "\n")
 
 
 def main(smtp_factory=smtplib.SMTP) -> int:
@@ -312,9 +327,21 @@ def main(smtp_factory=smtplib.SMTP) -> int:
                     help="ignore the 10/20/25 ramp-up and allow --max-per-day today")
     ap.add_argument("--min-score", type=int, default=0)
     ap.add_argument("--followup-days", type=int, default=7)
+    ap.add_argument("--templates", default=str(HERE / "templates"),
+                    help="folder with the first-contact and follow-up templates")
+    ap.add_argument("--timezone", default="America/Panama",
+                    help="IANA zone that decides what 'today' is for the daily limit")
+    ap.add_argument("--test-label", default="PRUEBA", help="subject tag for test emails")
+    ap.add_argument("--title", default="Panama leads", help="heading of the run summary")
     ap.add_argument("--min-gap", type=float, default=60)
     ap.add_argument("--max-gap", type=float, default=180)
     args = ap.parse_args()
+    global TZ, TEMPLATES, TEST_LABEL, TITLE
+    from zoneinfo import ZoneInfo
+    TZ = ZoneInfo(args.timezone)
+    TEMPLATES = Path(args.templates)
+    TEST_LABEL = args.test_label
+    TITLE = args.title
 
     pw = os.environ["LEADS_PASSWORD"]
     user = os.environ["SMTP_USER"].strip()
@@ -341,9 +368,9 @@ def main(smtp_factory=smtplib.SMTP) -> int:
             smtp.login(user, smtp_pw)
             for real_to, lead in picks:
                 for tname in (FIRST, FOLLOW):
-                    note = (f"[PRUEBA: en modo real esto iría a {real_to or '(ejemplo)'}]\n\n")
+                    note = (f"[{TEST_LABEL}: {real_to or '(example)'}]\n\n")
                     smtp.send_message(compose(to, lead["name"], tname, datos, user,
-                                              subject_prefix="[PRUEBA] ", note=note))
+                                              subject_prefix=f"[{TEST_LABEL}] ", note=note))
         summary([f"Test mode: sent {2 * len(picks)} sample emails to your own address",
                  f"Leads on the page: {len(leads)}",
                  f"New businesses ready to contact: {len(new_candidates(leads, state, args.min_score))}",

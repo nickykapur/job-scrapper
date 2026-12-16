@@ -92,6 +92,61 @@ def test_page_encryption_roundtrip(tmp_path=None):
     assert rows == [{"name": "Tienda Ñ", "emails": "a@b.pa"}]
 
 
+def test_dublin_keeps_only_no_website():
+    import campaigns
+    import find_leads as f
+    f.set_campaign(campaigns.DUBLIN_SOUTH)
+    try:
+        osm = f.parse_osm([
+            {"type": "node", "id": 1, "lat": 53.3, "lon": -6.2,
+             "tags": {"name": "Murphy Plumbing", "craft": "plumber", "phone": "087 123 4567"}},
+            {"type": "node", "id": 2, "lat": 53.3, "lon": -6.2,
+             "tags": {"name": "Has A Site Ltd", "shop": "florist", "phone": "01 555 0000",
+                      "website": "https://hasasite.ie"}},
+            {"type": "node", "id": 3, "lat": 53.3, "lon": -6.2,
+             "tags": {"name": "Rathmines Barbers", "shop": "hairdresser", "email": "cuts@gmail.com",
+                      "contact:facebook": "https://facebook.com/rathminesbarbers"}},
+            {"type": "node", "id": 4, "lat": 53.3, "lon": -6.2,
+             "tags": {"name": "No Contact Cafe", "amenity": "cafe"}},
+            {"type": "node", "id": 5, "lat": 53.3, "lon": -6.2,
+             "tags": {"name": "Centra", "shop": "convenience", "phone": "01 1"}},
+        ])
+        kept, stats = f.merge_and_filter(osm, 0)
+        names = [l["name"] for l in kept]
+        assert names == ["Rathmines Barbers", "Murphy Plumbing"], names  # email ranks first
+        assert kept[0]["crawl_status"] == "social-only"
+        assert stats["dropped_has_website_or_no_contact"] == 2
+        assert stats["dropped_chain_blocklist"] == 1
+        assert "[!\"brand:wikidata\"]" in f.overpass_query()
+    finally:
+        f.set_campaign(campaigns.PANAMA)
+
+
+def test_publish_keeps_other_campaign_pages():
+    import os, subprocess, tempfile
+    from publish import Publisher
+    d = Path(tempfile.mkdtemp())
+    remote = d / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+    env = dict(os.environ, PUBLISH_REMOTE=str(remote), GITHUB_TOKEN="x", GITHUB_REPOSITORY="a/b")
+    old = dict(os.environ)
+    os.environ.update(env)
+    try:
+        cols = ["name", "emails"]
+        Publisher(str(d / "pa"), "pw", cols).publish([{"name": "A"}], {"state": "done"}, force=True)
+        Publisher(str(d / "ie"), "pw", cols, subdir="dublin", title="Dublin South leads",
+                  lang="en", region="IE").publish([{"name": "B"}], {"state": "done"}, force=True)
+        Publisher(str(d / "pa2"), "pw", cols).publish([{"name": "C"}], {"state": "done"}, force=True)
+    finally:
+        os.environ.clear(); os.environ.update(old)
+    files = subprocess.run(["git", "--git-dir", str(remote), "ls-tree", "-r", "--name-only",
+                            "gh-pages"], capture_output=True, text=True).stdout.split()
+    assert {"index.html", "dublin/index.html", ".nojekyll", "robots.txt"} <= set(files), files
+    ie = subprocess.run(["git", "--git-dir", str(remote), "show", "gh-pages:dublin/index.html"],
+                        capture_output=True, text=True).stdout
+    assert "<title>Dublin South leads</title>" in ie and '"lang": "en"' in ie
+
+
 if __name__ == "__main__":
     for fn in [v for k, v in dict(globals()).items() if k.startswith("test_")]:
         fn()

@@ -1,4 +1,31 @@
-# Panama Organic Leads
+# Local Leads (Panama Organic, Dublin South)
+
+Two campaigns share this code (see `campaigns.py`):
+
+| Campaign | Finds | Page | Workflows |
+|---|---|---|---|
+| **Dublin South** | Independent trades, shops & food, beauty & health businesses in South Dublin with **no website** (or only Facebook/Instagram), to offer them one | `…/job-scrapper/dublin/` | *Dublin South Leads*, *Dublin South - Send Emails* |
+| **Panama** (paused) | Small organic/gourmet food shops in Panama City, to sell farm eggs | `…/job-scrapper/` | *Panama Organic Leads*, *Panama Leads - Send Emails* (manual only) |
+
+## Dublin South
+
+- **Finding:** Google Places (≈60 requests a run, needs `GOOGLE_PLACES_API_KEY`) plus
+  OpenStreetMap, inside the box Inchicore/Clondalkin → Dalkey, Liffey → Tallaght/Cabinteely.
+  Keeps businesses with no website of their own and a phone or email; drops chains.
+  Nothing to crawl, so a run takes minutes.
+- **Results:** https://nickykapur.github.io/job-scrapper/dublin/ with the same password.
+  Phone-only businesses are listed too, with Call/WhatsApp buttons.
+- **Emails:** only businesses that list an email. Templates are in
+  `templates/dublin_south/` (English, signed Danny). The sender uses Irish time,
+  `[TEST]` for test emails, and its own record on the `leads-state-dublin` branch.
+  Automatic weekday sending needs the variable `AUTO_SEND_DUBLIN = true`.
+- **Irish rules (ePrivacy Regulations 2011, S.I. 336):** unsolicited marketing emails to
+  *companies* are allowed if you identify yourself and offer an easy opt-out. Many trades
+  are *sole traders*, for whom the rules expect prior consent, so prefer calling or
+  calling in for those, and honour every "not interested". The template's last line is
+  the opt-out; keep it.
+
+## Panama Organic
 
 Finds **small and medium** organic, natural, gourmet and healthy-food businesses in
 Panama City (shops, delis, naturistas, bakeries, brunch cafés, vegetarian restaurants)

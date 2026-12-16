@@ -1,0 +1,131 @@
+name: Dublin South - Send Emails
+
+# Emails the Dublin South businesses (no website) that list an email address,
+# offering a website. Same Gmail, same safety rules as the Panama sender.
+# Templates: organic_leads/templates/dublin_south/. See organic_leads/README.md.
+#
+# Run it first with mode "test": that emails samples to YOU only.
+# Automatic weekday sending happens only after you create the repository
+# variable AUTO_SEND_DUBLIN = true (Settings > Secrets and variables > Actions >
+# Variables). Delete it, or set it to false, to pause.
+#
+# Who was emailed, who replied and who opted out is kept encrypted (with
+# LEADS_PASSWORD) in state.enc on the "leads-state-dublin" branch. Logs show counts
+# only, because this repository's logs are public.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'test = samples to yourself only; send = real emails'
+        type: choice
+        options: [test, send]
+        default: test
+      what:
+        description: 'auto = due follow-ups first, then new businesses'
+        type: choice
+        options: [auto, primer_contacto, seguimiento]   # = first email, follow-up
+        default: auto
+      max_per_day:
+        description: 'Upper limit per day (warm-up keeps it lower in the first 2 weeks)'
+        default: '25'
+      skip_warmup:
+        description: 'Send up to max_per_day TODAY, ignoring the 10/20/25 warm-up (riskier)'
+        type: boolean
+        default: false
+  schedule:
+    # Mon-Fri 13:41 UTC (13:41 Dublin in winter, 14:41 in summer). Earlier
+    # slots are often skipped on public repositories (see job-scraper.yml).
+    - cron: '41 13 * * 1-5'
+
+permissions:
+  contents: write   # to save the encrypted state on the leads-state-dublin branch
+
+concurrency:
+  group: dublin-leads-state
+  cancel-in-progress: false
+
+jobs:
+  send:
+    if: github.event_name == 'workflow_dispatch' || vars.AUTO_SEND_DUBLIN == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330   # ~100 emails x 1-3 min apart is about 3 hours
+    env:
+      MODE: ${{ inputs.mode || 'send' }}
+      PYTHONUNBUFFERED: '1'   # show progress in the log live, not at the end
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests dnspython cryptography beautifulsoup4
+
+      - name: Check secrets
+        env:
+          LEADS_PASSWORD: ${{ secrets.LEADS_PASSWORD }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SENDER_DETAILS: ${{ secrets.SENDER_DETAILS }}
+        run: |
+          missing=""
+          for v in LEADS_PASSWORD SMTP_USER SMTP_PASSWORD SENDER_DETAILS; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Add these repository secrets first:$missing (see organic_leads/README.md)"
+            exit 1
+          fi
+
+      - name: Load saved state
+        run: |
+          if git fetch --depth=1 origin leads-state-dublin 2>/dev/null; then
+            git show FETCH_HEAD:state.enc > state.enc
+            echo "Loaded previous state"
+          else
+            echo "No saved state yet (first run)"
+          fi
+
+      - name: Send emails
+        env:
+          LEADS_PASSWORD: ${{ secrets.LEADS_PASSWORD }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SENDER_DETAILS: ${{ secrets.SENDER_DETAILS }}
+          TEST_TO: ${{ secrets.TEST_TO }}
+        run: |
+          python organic_leads/send_emails.py \
+            --mode "$MODE" \
+            --what "${{ inputs.what || 'auto' }}" \
+            --max-per-day "${{ inputs.max_per_day || '25' }}" \
+            ${{ inputs.skip_warmup && '--skip-warmup' || '' }} \
+            --leads-url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/dublin/" \
+            --state state.enc \
+            --templates organic_leads/templates/dublin_south \
+            --timezone Europe/Dublin \
+            --test-label TEST \
+            --title "Dublin South leads"
+
+      - name: Save state
+        # always(): even if sending stopped halfway, keep the record of who
+        # already got an email so nobody is emailed twice.
+        if: always() && env.MODE == 'send' && hashFiles('state.enc') != ''
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          DIR=$(mktemp -d)
+          cp state.enc "$DIR/"
+          cd "$DIR"
+          git init -q -b leads-state-dublin
+          git add state.enc
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Outreach state (encrypted)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" leads-state-dublin
+          echo "State saved"

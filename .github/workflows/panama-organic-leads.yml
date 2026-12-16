@@ -28,15 +28,15 @@ on:
         description: 'Max websites to crawl for emails'
         required: false
         default: '250'
-  schedule:
-    # 1st of each month, 05:17 UTC (00:17 in Panama). Off the hour on purpose.
-    - cron: '17 5 1 * *'
+  # PAUSED: the monthly schedule was removed. To resume, restore it:
+  # schedule:
+  #   - cron: '17 5 1 * *'   # 1st of each month, 00:17 in Panama
 
 permissions:
   contents: write   # to push the encrypted page to the gh-pages branch
 
 concurrency:
-  group: panama-leads-pages
+  group: leads-pages   # one publisher at a time on gh-pages
   cancel-in-progress: false
 
 jobs:
@@ -74,6 +74,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           python organic_leads/find_leads.py \
+            --campaign panama \
             --out leads.csv \
             --site-dir site \
             --min-score "${{ inputs.min_score || '2' }}" \

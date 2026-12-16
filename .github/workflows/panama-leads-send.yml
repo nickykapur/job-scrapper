@@ -31,9 +31,10 @@ on:
         description: 'Send up to max_per_day TODAY, ignoring the 10/20/25 warm-up (riskier)'
         type: boolean
         default: false
-  schedule:
-    # Mon-Fri 14:41 UTC = 9:41 in Panama, when shop owners read email.
-    - cron: '41 14 * * 1-5'
+  # PAUSED: the weekday schedule was removed. To resume automatic sending,
+  # restore it:
+  # schedule:
+  #   - cron: '41 14 * * 1-5'   # Mon-Fri 9:41 in Panama
 
 permissions:
   contents: write   # to save the encrypted state on the leads-state branch
@@ -44,7 +45,7 @@ concurrency:
 
 jobs:
   send:
-    if: github.event_name == 'workflow_dispatch' || vars.AUTO_SEND == 'true'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 330   # ~89 emails x 1-3 min apart is about 3 hours
     env:
