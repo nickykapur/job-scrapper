@@ -62,8 +62,9 @@
 
   <section id="app" hidden>
     <div class="row seg" id="when" aria-label="Posted">
-      <button data-days="1" aria-pressed="true">Last 24 hours</button>
-      <button data-days="7" aria-pressed="false">Last 7 days</button>
+      <button data-days="1" aria-pressed="false">Last 24 hours</button>
+      <button data-days="7" aria-pressed="true">Last 7 days</button>
+      <button data-days="30" aria-pressed="false">Last 30 days</button>
     </div>
     <div class="row seg" id="who" aria-label="Category"></div>
     <div class="row seg" id="src" aria-label="Source">
@@ -105,7 +106,7 @@ document.getElementById('gen').textContent = 'Updated ' + new Date(P.updated).to
   { dateStyle: 'medium', timeStyle: 'short' }) +
   ((P.status || {}).linkedin && P.status.linkedin !== 'ok' ? ' · LinkedIn: ' + P.status.linkedin : '');
 
-let rows = [], who = '', src = '', eng = '', days = 1, marks = store.get('marks', {});
+let rows = [], who = '', src = '', eng = '', days = 7, marks = store.get('marks', {});
 const NEEDS = ['required', 'some'], NO = ['not_needed', 'not_mentioned', 'plus'];
 const lastVisit = store.get('lastVisit', null);
 
@@ -143,10 +144,11 @@ function buildWho() {
     box.append(b);
   }
 }
-// Open on the last 24 hours, or on the week if nothing came in today.
+// Open on the last 7 days (Konzerta posts only a few tech jobs a week), or
+// on the month if the week is empty.
 function pickWindow() {
-  days = 1;
-  if (!rows.some(recent)) days = 7;
+  days = 7;
+  if (!rows.some(recent)) days = 30;
   const box = document.getElementById('when');
   press(box, box.querySelector(`button[data-days="${days}"]`));
 }
@@ -195,10 +197,10 @@ function render() {
     recent(r) && engOk(r) && (!who || (r.profiles || []).includes(who)) && (!src || r.source === src) &&
     (!onlyNew || isNew(r)) && (showDone || !marks[r.id]) &&
     (!q || [r.title, r.company, r.location].join(' ').toLowerCase().includes(q)));
-  const quiet = days === 7 && !rows.some(r => { const t = new Date(r.posted || r.first_seen);
-    return !isNaN(t) && Date.now() - t <= 90000000; });
+  const quiet = days === 30 && !rows.some(r => { const t = new Date(r.posted || r.first_seen);
+    return !isNaN(t) && Date.now() - t <= 7 * 86400000 + 3600000; });
   document.getElementById('count').textContent = vis.length
-    ? (quiet ? 'No new tech jobs in the last 24 hours, so showing the last 7 days · ' : '') +
+    ? (quiet ? 'No tech jobs in the last 7 days, so showing the last 30 days · ' : '') +
       `${vis.length} job${vis.length === 1 ? '' : 's'}` + (lastVisit ? ` · ${rows.filter(isNew).length} new since your last visit` : '')
     : 'No jobs match.';
   const list = document.getElementById('list');

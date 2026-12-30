@@ -27,13 +27,14 @@ secret to lock it)
    of them are tech. Words that also hit non-tech jobs are only used as phrases, e.g.
    "desarrollador web" (not "desarrollador de negocios").
 4. **Publishing**: jobs are merged with what the page already holds (it is read back each
-   run), duplicates across the two sites are dropped, and jobs older than 7 days expire.
+   run), duplicates across the two sites are dropped, and jobs older than 30 days expire.
    The page is pushed to `gh-pages/jobs/`, next to the leads pages. It is open by default;
    with a `JOBS_PASSWORD` secret it is encrypted (AES-256) instead.
 
 ## The page
 
-- Opens on the **last 24 hours**; "Last 7 days" shows the week. No login, no password.
+- Opens on the **last 7 days** (Konzerta posts only a few tech jobs a week), with
+  "Last 24 hours" and "Last 30 days" buttons. No login, no password.
 - Filter by category and by site, plus a search box.
 - **NEW** marks jobs added since your last visit.
 - **✓ Applied** and **✕ Hide** are saved in that browser, so they don't sync between devices.

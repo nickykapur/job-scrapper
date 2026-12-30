@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       backfill:
-        description: 'Look back 7 days instead of 24 hours (done anyway if the page is missing)'
+        description: 'Look back 30 days instead of 24 hours (done anyway if the page is missing)'
         type: boolean
         default: false
       linkedin:

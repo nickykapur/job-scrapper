@@ -134,8 +134,8 @@ def main() -> int:
     ap.add_argument("--site-dir", default="site")
     ap.add_argument("--pages-subdir", default="jobs")
     ap.add_argument("--page-url", required=True, help="where the page is published (to read back)")
-    ap.add_argument("--keep-days", type=int, default=7)
-    ap.add_argument("--backfill", action="store_true", help="look back 7 days instead of 24 hours")
+    ap.add_argument("--keep-days", type=int, default=30)
+    ap.add_argument("--backfill", action="store_true", help="look back 30 days instead of 24 hours")
     ap.add_argument("--no-linkedin", action="store_true")
     args = ap.parse_args()
 
@@ -145,12 +145,12 @@ def main() -> int:
     previous = load_previous(args.page_url, password)
     backfill = args.backfill or previous is None
     print(f"Previous page: {len(previous)} jobs" if previous is not None
-          else "No previous page: looking back 7 days")
+          else "No previous page: looking back 30 days")
     previous = previous or []
 
     print("1) Konzerta…")
-    kz = fetch_konzerta(max_age_days=7 if backfill else 1, max_pages=10 if backfill else 3)
-    print(f"   {len(kz)} ads from the last {7 if backfill else 1} day(s)")
+    kz = fetch_konzerta(max_age_days=30 if backfill else 1, max_pages=30 if backfill else 3)
+    print(f"   {len(kz)} ads from the last {30 if backfill else 1} day(s)")
 
     li, li_status = [], "skipped"
     if not args.no_linkedin:
