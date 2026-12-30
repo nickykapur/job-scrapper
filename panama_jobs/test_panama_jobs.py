@@ -107,6 +107,35 @@ def test_parse_linkedin():
     assert j["posted"].startswith("2026-12-24")
 
 
+def test_english_detection_real_wording():
+    from english import classify_english as e
+    assert e("Analista", "Idiomas: inglés avanzado, indispensable.") == "required"
+    assert e("Analista", "Inglés nivel B2 o superior. (Obligatorio)") == "required"
+    assert e("Secretaria Ejecutiva Bilingüe", "Buscamos secretaria.") == "required"
+    assert e("Analista de Compras", "Inglés nivel intermedio (para comunicación fluida con proveedores)") == "some"
+    assert e("Contador", "Excel avanzado. Inglés básico.") == "some"
+    assert e("Mercadeo", "Nivel intermedio de inglés (deseable).") == "plus"
+    assert e("Tráfico", "Inglés básico a intermedio (preferible, no indispensable).") == "plus"
+    assert e("Asistente", "No se requiere dominio del idioma inglés.") == "not_needed"
+    assert e("Cajero", "Beneficios: cursos de inglés, seguro médico.") == "not_mentioned"
+    assert e("Chofer", "Certificado de antecedentes traducido al inglés y apostillado.") == "not_mentioned"
+    assert e("Chofer", "Licencia de conducir vigente.") == "not_mentioned"
+    english_ad = ("We are looking for a developer to join our team. You will work with the product team "
+                  "and our clients. Requirements: 3 years of experience in software development, skills "
+                  "in Python and SQL. We offer remote work and you will be part of a growing team that "
+                  "is building the future of payments in the region with the best people.")
+    assert e("Backend Developer", english_ad) == "required"   # the ad itself is in English
+    assert e("Data Analyst", None) == "unknown"                # LinkedIn post not read
+
+
+def test_linkedin_post_parser():
+    from sources import parse_linkedin_post
+    page = ('<div class="description__text"><div class="show-more-less-html__markup relative">'
+            '<p>Requirements:</p><ul><li>Advanced English</li></ul></div></div>')
+    assert "Requirements:" in parse_linkedin_post(page) and "Advanced English" in parse_linkedin_post(page)
+    assert parse_linkedin_post("<html>blocked</html>") is None
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

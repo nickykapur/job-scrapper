@@ -169,3 +169,36 @@ def fetch_linkedin(queries: list[str], days: int = 1, pages: int = 1) -> tuple[l
             if len(batch) < 10:
                 break
     return jobs, "ok"
+
+
+LINKEDIN_POST = "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{id}"
+
+
+def parse_linkedin_post(page_html: str) -> str | None:
+    m = re.search(r'show-more-less-html__markup[^>]*>(.*?)</div>', page_html, re.S)
+    return strip_html(m.group(1)) if m else None
+
+
+def fetch_linkedin_descriptions(jobs: list[dict], limit: int = 10) -> str:
+    """Fill job["description"] for up to `limit` LinkedIn jobs, one request
+    each. Stops at the first refusal; jobs left without one stay unchecked."""
+    s = requests.Session()
+    s.headers.update({"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9,es;q=0.8"})
+    done = 0
+    for j in jobs[:limit]:
+        jid = j["id"].removeprefix("li-")
+        if not jid.isdigit():
+            continue
+        try:
+            r = s.get(LINKEDIN_POST.format(id=jid), timeout=30)
+        except requests.RequestException:
+            return f"{done} read, then a network error"
+        if r.status_code == 429:
+            return f"{done} read, then rate-limited"
+        if r.status_code == 200:
+            desc = parse_linkedin_post(r.text)
+            if desc:
+                j["description"] = desc
+                done += 1
+        _pause(3, 6)
+    return f"{done} read"

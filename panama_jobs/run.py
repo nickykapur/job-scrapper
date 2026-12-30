@@ -28,10 +28,11 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "organic_leads"))
 from profiles import (CATEGORIES, EXCLUDE, IN_TECH_AREA, KONZERTA_TECH_AREA,  # noqa: E402
                       LINKEDIN_FALLBACK, LINKEDIN_QUERY, OTHER)
-from sources import PANAMA, fetch_konzerta, fetch_linkedin  # noqa: E402
+from english import LABELS as ENGLISH_LABELS, classify_english  # noqa: E402
+from sources import PANAMA, fetch_konzerta, fetch_linkedin, fetch_linkedin_descriptions  # noqa: E402
 
 COLUMNS = ["id", "source", "title", "company", "location", "posted", "first_seen",
-           "url", "mode", "snippet", "profiles"]   # "profiles" holds the category
+           "url", "mode", "snippet", "profiles", "english"]   # "profiles" holds the category
 TEMPLATE = HERE / "page_template.html"
 
 
@@ -90,6 +91,8 @@ def merge(previous: list[dict], fresh: list[dict], now: datetime, keep_days: int
         if j["id"] in by_id:
             old = by_id[j["id"]]
             j["first_seen"] = old.get("first_seen") or now.isoformat()
+            if j.get("english") == "unknown" and old.get("english") not in (None, "unknown"):
+                j["english"], j["snippet"] = old["english"], old.get("snippet", "")
             by_id[j["id"]] = j
             continue
         k = dedupe_key(j)
@@ -116,7 +119,11 @@ def prepare(job: dict) -> dict | None:
         return None
     job["profiles"] = [cat]
     job.pop("area_id", None)
-    desc = job.pop("description", "")
+    # LinkedIn search results carry no description: None means "not checked".
+    raw = job.get("description")
+    has_desc = job["source"] == "konzerta" or bool(raw)
+    job["english"] = classify_english(job["title"], raw if has_desc else None)
+    desc = job.pop("description", "") or ""
     job["snippet"] = (desc[:600] + "…") if len(desc) > 600 else desc
     return job
 
@@ -155,6 +162,13 @@ def main() -> int:
         li = [j for j in li if in_panama(j)]
         print(f"   {len(li)} Panama results ({li_status})")
 
+    # English: Konzerta ads come with descriptions. For LinkedIn, read the
+    # posts of new tech jobs only (one request each), as LinkedIn allows.
+    known = {j["id"] for j in previous if j.get("english") not in (None, "unknown")}
+    li_new = [j for j in li if classify(j) and j["id"] not in known]
+    li_desc = fetch_linkedin_descriptions(li_new) if li_new else "none needed"
+    if li_new:
+        print(f"   LinkedIn job posts for the English check: {li_desc}")
     fresh = [p for p in (prepare(j) for j in kz + li) if p]
     print(f"3) {len(fresh)} are software / IT jobs")
     jobs = merge(previous, fresh, now, args.keep_days)
@@ -165,13 +179,16 @@ def main() -> int:
                     title="Panama tech jobs", lang="en", region="PA", template=TEMPLATE)
     names = {k: c["name"] for k, c in {**CATEGORIES, **OTHER}.items()}
     ok = pub.publish(jobs, {"state": "done", "linkedin": li_status}, force=True,
-                     extra={"profiles": names})
+                     extra={"profiles": names, "english_labels": ENGLISH_LABELS})
 
     # Counts only: this repository's logs are public.
     lines = [f"Jobs on the page: {len(jobs)} ({new} new this run)",
              f"Konzerta ads checked: {len(kz)}; LinkedIn results: {len(li)} ({li_status})"]
     lines.append(", ".join(f"{n}: {sum(1 for j in jobs if k in j['profiles'])}"
                            for k, n in names.items()))
+    lines.append("English: " + ", ".join(
+        f"{lab}: {sum(1 for j in jobs if j.get('english', 'unknown') == k)}"
+        for k, lab in ENGLISH_LABELS.items()))
     if not ok:
         lines.append("Publishing failed: see the log above.")
     print("\n".join(lines))

@@ -36,6 +36,9 @@
           font-size:.78rem; margin:6px 4px 0 0; }
   .chip.new { background:var(--new); color:#fff; }
   .chip.applied { background:var(--ok); color:#fff; }
+  .chip.eng-required { background:#7c3aed; color:#fff; }
+  .chip.eng-some { background:#ede9fe; color:#4c1d95; }
+  @media (prefers-color-scheme: dark) { .chip.eng-some { background:#3b2a63; color:#e9e2ff; } }
   .actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
   details { margin-top:8px; font-size:.9rem; color:var(--muted); }
   details p { white-space:pre-line; margin:6px 0 0; }
@@ -68,6 +71,11 @@
       <button data-src="konzerta" aria-pressed="false">Konzerta</button>
       <button data-src="linkedin" aria-pressed="false">LinkedIn</button>
     </div>
+    <div class="row seg" id="eng" aria-label="English">
+      <button data-eng="" aria-pressed="true">Any English</button>
+      <button data-eng="needs" aria-pressed="false">Needs English</button>
+      <button data-eng="no" aria-pressed="false">No English needed</button>
+    </div>
     <div class="row"><input id="q" type="search" placeholder="Search title, company…"></div>
     <div class="row">
       <label><input type="checkbox" id="onlyNew"> Only new since my last visit</label>
@@ -97,7 +105,8 @@ document.getElementById('gen').textContent = 'Updated ' + new Date(P.updated).to
   { dateStyle: 'medium', timeStyle: 'short' }) +
   ((P.status || {}).linkedin && P.status.linkedin !== 'ok' ? ' · LinkedIn: ' + P.status.linkedin : '');
 
-let rows = [], who = '', src = '', days = 1, marks = store.get('marks', {});
+let rows = [], who = '', src = '', eng = '', days = 1, marks = store.get('marks', {});
+const NEEDS = ['required', 'some'], NO = ['not_needed', 'not_mentioned', 'plus'];
 const lastVisit = store.get('lastVisit', null);
 
 async function decrypt(pw) {
@@ -154,6 +163,11 @@ document.getElementById('when').addEventListener('click', e => {
 });
 const recent = r => { const t = new Date(r.posted || r.first_seen);
   return isNaN(t) || Date.now() - t <= days * 86400000 + 3600000; };
+document.getElementById('eng').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  eng = b.dataset.eng; press(e.currentTarget, b); render();
+});
+const engOk = r => !eng || (eng === 'needs' ? NEEDS : NO).includes(r.english);
 document.getElementById('src').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   src = b.dataset.src; press(e.currentTarget, b); render();
@@ -178,7 +192,7 @@ function render() {
   const onlyNew = document.getElementById('onlyNew').checked;
   const showDone = document.getElementById('showDone').checked;
   const vis = rows.filter(r =>
-    recent(r) && (!who || (r.profiles || []).includes(who)) && (!src || r.source === src) &&
+    recent(r) && engOk(r) && (!who || (r.profiles || []).includes(who)) && (!src || r.source === src) &&
     (!onlyNew || isNew(r)) && (showDone || !marks[r.id]) &&
     (!q || [r.title, r.company, r.location].join(' ').toLowerCase().includes(q)));
   const quiet = days === 7 && !rows.some(r => { const t = new Date(r.posted || r.first_seen);
@@ -201,6 +215,8 @@ function render() {
     chips.append(el('span', { class: 'chip' }, r.source === 'linkedin' ? 'LinkedIn' : 'Konzerta'));
     const posted = ago(r.posted || r.first_seen); if (posted) chips.append(el('span', { class: 'chip' }, posted));
     if (r.mode) chips.append(el('span', { class: 'chip' }, r.mode));
+    if (r.english) chips.append(el('span', { class: 'chip eng-' + r.english },
+      (P.english_labels || {})[r.english] || r.english));
     for (const k of r.profiles || []) chips.append(el('span', { class: 'chip' }, (P.profiles || {})[k] || k));
     if (r.match === 'description') chips.append(el('span', { class: 'chip' }, 'match in description'));
     card.append(chips);
