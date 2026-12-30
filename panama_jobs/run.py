@@ -17,6 +17,7 @@ import argparse
 import os
 import re
 import sys
+import time
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -166,9 +167,22 @@ def main() -> int:
     # posts of new tech jobs only (one request each), as LinkedIn allows.
     known = {j["id"] for j in previous if j.get("english") not in (None, "unknown")}
     li_new = [j for j in li if classify(j) and j["id"] not in known]
-    li_desc = fetch_linkedin_descriptions(li_new) if li_new else "none needed"
-    if li_new:
-        print(f"   LinkedIn job posts for the English check: {li_desc}")
+    # ...and retry LinkedIn jobs from earlier runs that are still unchecked.
+    fresh_ids = {j["id"] for j in li_new}
+    li_old = [j for j in previous if j["source"] == "linkedin" and j["id"] not in fresh_ids
+              and j.get("english") in (None, "unknown")]
+    to_check = li_new + li_old
+    if to_check and not args.no_linkedin:
+        if li:
+            time.sleep(30)  # LinkedIn refuses quick back-to-back requests
+        li_desc = fetch_linkedin_descriptions(to_check, limit=10)
+        print(f"   LinkedIn job posts for the English check: {li_desc} "
+              f"({len(li_new)} new, {len(li_old)} from earlier runs)")
+        for j in li_old:
+            if j.get("description"):
+                j["english"] = classify_english(j["title"], j["description"])
+                d = j.pop("description")
+                j["snippet"] = (d[:600] + "…") if len(d) > 600 else d
     fresh = [p for p in (prepare(j) for j in kz + li) if p]
     print(f"3) {len(fresh)} are software / IT jobs")
     jobs = merge(previous, fresh, now, args.keep_days)
