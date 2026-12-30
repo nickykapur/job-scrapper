@@ -1,0 +1,74 @@
+name: Panama Jobs
+
+# Free replacement for the Railway job portal, Panama only. See panama_jobs/README.md.
+#
+# Fetches new jobs from Konzerta (Panama's main job board, read through the
+# same JSON API its own website uses) and LinkedIn's public job search, keeps
+# the ones matching Divya's and Viresh's searches (panama_jobs/profiles.py),
+# and publishes them, encrypted, at
+#   https://nickykapur.github.io/job-scrapper/jobs/   (password: JOBS_PASSWORD)
+# The page is also the memory between runs: jobs stay listed for 30 days.
+# Logs show counts only, because this repository's logs are public.
+
+on:
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: 'Look back 14 days instead of 3 (first run does this anyway)'
+        type: boolean
+        default: false
+      linkedin:
+        description: 'Include LinkedIn (untick if it keeps rate-limiting)'
+        type: boolean
+        default: true
+  schedule:
+    # 13:23, 16:23, 20:23 UTC = 8:23, 11:23, 15:23 in Panama. Off the hour,
+    # and outside 07:00-13:00 UTC, which public-repo crons often skip
+    # (see job-scraper.yml).
+    - cron: '23 13,16,20 * * *'
+
+permissions:
+  contents: write   # to push the encrypted page to the gh-pages branch
+
+concurrency:
+  group: leads-pages   # one publisher at a time on gh-pages
+  cancel-in-progress: false
+
+jobs:
+  jobs-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install requests cryptography
+
+      - name: Check password secret
+        env:
+          JOBS_PASSWORD: ${{ secrets.JOBS_PASSWORD }}
+        run: |
+          if [ -z "$JOBS_PASSWORD" ]; then
+            echo "::error::Add the JOBS_PASSWORD repository secret first (Settings > Secrets and variables > Actions). It is the password Divya and Viresh type to open the page."
+            exit 1
+          fi
+
+      - name: Fetch jobs and publish the page
+        env:
+          JOBS_PASSWORD: ${{ secrets.JOBS_PASSWORD }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python panama_jobs/run.py \
+            --site-dir site \
+            --pages-subdir jobs \
+            --page-url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/jobs/" \
+            ${{ inputs.backfill && '--backfill' || '' }} \
+            ${{ (github.event_name == 'workflow_dispatch' && !inputs.linkedin) && '--no-linkedin' || '' }}

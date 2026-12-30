@@ -1,0 +1,67 @@
+name: Backup Railway Database
+
+# Run this ONCE before switching Railway off, so the old portal can be
+# brought back later with all its users, jobs and applied/rejected history.
+#
+# It dumps the Postgres database behind DATABASE_URL (pg_dump custom format),
+# encrypts the dump with LEADS_PASSWORD (gpg, AES-256) and commits it to the
+# "db-backup" branch. Older backups on that branch are kept. The repository is
+# public, so only the encrypted file is ever stored; nothing from the database
+# is printed.
+#
+# To restore later (on any Postgres, e.g. a new Railway or Neon database):
+#   gpg -d railway-db-YYYY-MM-DD.dump.gpg > db.dump
+#   pg_restore --no-owner --no-privileges -d "$NEW_DATABASE_URL" db.dump
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check secrets
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          LEADS_PASSWORD: ${{ secrets.LEADS_PASSWORD }}
+        run: |
+          [ -n "$DATABASE_URL" ] || { echo "::error::DATABASE_URL secret is missing"; exit 1; }
+          [ -n "$LEADS_PASSWORD" ] || { echo "::error::LEADS_PASSWORD secret is missing (used to encrypt the backup)"; exit 1; }
+
+      - name: Dump the database
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          # pg_dump 18 can dump any older server version.
+          docker run --rm -e DATABASE_URL postgres:18 \
+            sh -c 'pg_dump --format=custom --no-owner --no-privileges "$DATABASE_URL"' > db.dump
+          test -s db.dump
+          echo "Dump size: $(du -h db.dump | cut -f1)"
+          echo "Objects in dump: $(docker run --rm -i postgres:18 pg_restore -l < db.dump | grep -vc '^;')"
+
+      - name: Encrypt and save to the db-backup branch
+        env:
+          LEADS_PASSWORD: ${{ secrets.LEADS_PASSWORD }}
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          NAME="railway-db-$(date -u +%Y-%m-%d).dump.gpg"
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$LEADS_PASSWORD" \
+              --symmetric --cipher-algo AES256 -o "$NAME" db.dump
+          rm -f db.dump
+          DIR=$(mktemp -d); mv "$NAME" "$DIR/"; cd "$DIR"
+          URL="https://x-access-token:${TOKEN}@github.com/${REPO}.git"
+          git init -q -b db-backup
+          if git fetch -q --depth=1 "$URL" db-backup 2>/dev/null; then
+            git reset -q --soft FETCH_HEAD && git checkout -q FETCH_HEAD -- . 2>/dev/null || true
+          fi
+          git add "$NAME"
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Encrypted Railway database backup $(date -u +%Y-%m-%d)"
+          git push -q "$URL" db-backup
+          echo "Saved $NAME on the db-backup branch"

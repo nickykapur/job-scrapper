@@ -30,8 +30,9 @@ class Publisher:
 
     def __init__(self, site_dir: str, password: str, columns: list[str],
                  every: float = 480, subdir: str = "", title: str = "Panama organic leads",
-                 lang: str = "es", region: str = "PA"):
+                 lang: str = "es", region: str = "PA", template: Path | None = None):
         self.title, self.lang, self.region = title, lang, region
+        self.template = template
         self.site = Path(site_dir)
         self.subdir = subdir.strip("/")
         self.password = password
@@ -41,12 +42,14 @@ class Publisher:
         self.token = os.environ.get("GITHUB_TOKEN")
         self.repo = os.environ.get("GITHUB_REPOSITORY")
 
-    def publish(self, leads: list[dict], status: dict, force: bool = False) -> bool:
+    def publish(self, leads: list[dict], status: dict, force: bool = False,
+                extra: dict | None = None) -> bool:
         if not force and time.monotonic() - self.last_push < self.every:
             return False
         rows = [{c: ("" if l.get(c) is None else l.get(c)) for c in self.columns} for l in leads]
         build_rows(rows, self.columns, str(self.site / "index.html"), self.password, status,
-                   title=self.title, lang=self.lang, region=self.region)
+                   title=self.title, lang=self.lang, region=self.region,
+                   template=self.template, extra=extra)
         (self.site / ".nojekyll").write_text("")
         (self.site / "robots.txt").write_text("User-agent: *\nDisallow: /\n")
         self.last_push = time.monotonic()

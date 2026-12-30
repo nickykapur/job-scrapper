@@ -25,7 +25,8 @@ TEMPLATE = Path(__file__).resolve().parent / "page_template.html"
 
 def build_rows(rows: list[dict], columns: list[str], out_path: str, password: str,
                status: dict | None = None, title: str = "Panama organic leads",
-               lang: str = "es", region: str = "PA") -> None:
+               lang: str = "es", region: str = "PA", template: Path | None = None,
+               extra: dict | None = None) -> None:
     """Write the page. `status` (counts only, not encrypted) is shown above the
     password box, e.g. {"state": "running", "checked": 40, "total": 180}."""
     now = datetime.now(timezone.utc)
@@ -33,12 +34,12 @@ def build_rows(rows: list[dict], columns: list[str], out_path: str, password: st
         "generated": now.strftime("%Y-%m-%d"),
         "updated": now.isoformat(timespec="seconds"),
         "status": status or {"state": "done"},
-        "lang": lang, "region": region,
+        "lang": lang, "region": region, **(extra or {}),
         "columns": columns, **encrypt_json(rows, password),
     })
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    page = (TEMPLATE.read_text(encoding="utf-8")
+    page = ((template or TEMPLATE).read_text(encoding="utf-8")
             .replace("__TITLE__", html.escape(title)).replace("__LANG__", html.escape(lang))
             .replace("__PAYLOAD__", payload))
     out.write_text(page, encoding="utf-8")

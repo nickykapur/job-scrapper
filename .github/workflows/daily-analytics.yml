@@ -1,9 +1,9 @@
 name: Daily User Analytics
 
 on:
-  schedule:
-    # Run once daily at 8 AM Dublin time
-    - cron: '0 8 * * *'
+  # PAUSED: Railway is switched off. To resume, restore:
+  # schedule:
+  #   - cron: '0 8 * * *'   # 8 AM Dublin time
 
   workflow_dispatch:  # Allow manual trigger
 

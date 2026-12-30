@@ -1,7 +1,7 @@
 name: Optimized Job Scraper (Active Users Only)
 
 on:
-  schedule:
+  # schedule:   (PAUSED, see below)
     # 04:23, 06:23, 13:23, 16:23, 18:23, 20:23 UTC (Dublin is UTC+1 in summer,
     # so 05:23, 07:23, 14:23, 17:23, 19:23, 21:23 local).
     #
@@ -23,7 +23,8 @@ on:
     # firing and of landing before the working day starts.
     #
     # 13, 16, 18 and 20 are kept because they are observed to fire.
-    - cron: '23 4,6,13,16,18,20 * * *'
+    # PAUSED: Railway is switched off; the free Panama replacement is panama-jobs.yml.
+    # To resume, restore:  - cron: '23 4,6,13,16,18,20 * * *'
 
   workflow_dispatch:
     inputs:
