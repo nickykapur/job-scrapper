@@ -66,15 +66,26 @@ def test_merge_keeps_first_seen_dedupes_and_expires():
     now = datetime(2026, 12, 30, 12, tzinfo=PANAMA)
     old = {**job("Analista Comercial", jid="kz-1", posted=(now - timedelta(days=3)).isoformat()),
            "first_seen": (now - timedelta(days=3)).isoformat()}
-    stale = {**job("Data Analyst", jid="kz-9", posted=(now - timedelta(days=40)).isoformat()),
-             "first_seen": (now - timedelta(days=40)).isoformat()}
-    fresh = [job("Analista Comercial", jid="kz-1", posted=old["posted"]),          # same ad
-             job("analista comercial", jid="li-5", source="linkedin"),             # same job, other site
-             job("Key Account Manager", jid="kz-2", posted=now.isoformat())]       # new
-    out = run.merge([old, stale], fresh, now, keep_days=30)
-    ids = [j["id"] for j in out]
-    assert ids == ["kz-2", "kz-1"], ids
-    assert out[1]["first_seen"] == old["first_seen"] and out[0]["first_seen"] == now.isoformat()
+    old_kz = {**job("Data Analyst", jid="kz-9", posted=(now - timedelta(days=90)).isoformat()),
+              "first_seen": (now - timedelta(days=40)).isoformat()}
+    closed = {**job("QA Tester", jid="kz-7", posted=(now - timedelta(days=5)).isoformat()),
+              "first_seen": (now - timedelta(days=5)).isoformat()}
+    stale_li = {**job("Developer", jid="li-8", source="linkedin", posted=(now - timedelta(days=40)).isoformat()),
+                "first_seen": (now - timedelta(days=40)).isoformat()}
+    li_dup = {**job("Key Account Manager", jid="li-5", source="linkedin", posted=now.isoformat()),
+              "first_seen": (now - timedelta(days=1)).isoformat()}
+    fresh = [job("Analista Comercial", jid="kz-1", posted=old["posted"]),            # same ad again
+             job("key account manager", jid="kz-2", posted=now.isoformat())]       # same job as li-5
+    live = {"kz-1", "kz-2", "kz-9"}                                                  # kz-7 was taken down
+    out = run.merge([old, old_kz, closed, stale_li, li_dup], fresh, now, keep_days=30, konzerta_live=live)
+    ids = sorted(j["id"] for j in out)
+    assert ids == ["kz-1", "kz-2", "kz-9"], ids   # old Konzerta ad kept while live; Konzerta copy wins
+    by = {j["id"]: j for j in out}
+    assert by["kz-1"]["first_seen"] == old["first_seen"]
+    assert by["kz-2"]["first_seen"] == li_dup["first_seen"]
+    # partial sweep: nothing is dropped as "closed"
+    out2 = run.merge([old, closed], [], now, keep_days=30, konzerta_live=None)
+    assert {j["id"] for j in out2} == {"kz-1", "kz-7"}
 
 
 def test_parse_konzerta():

@@ -62,20 +62,21 @@
 
   <section id="app" hidden>
     <div class="row seg" id="when" aria-label="Posted">
+      <button data-days="0" aria-pressed="true">All dates</button>
       <button data-days="1" aria-pressed="false">Last 24 hours</button>
-      <button data-days="7" aria-pressed="true">Last 7 days</button>
+      <button data-days="7" aria-pressed="false">Last 7 days</button>
       <button data-days="30" aria-pressed="false">Last 30 days</button>
     </div>
     <div class="row seg" id="who" aria-label="Category"></div>
     <div class="row seg" id="src" aria-label="Source">
-      <button data-src="" aria-pressed="true">All sites</button>
-      <button data-src="konzerta" aria-pressed="false">Konzerta</button>
+      <button data-src="konzerta" aria-pressed="true">Konzerta</button>
       <button data-src="linkedin" aria-pressed="false">LinkedIn</button>
+      <button data-src="" aria-pressed="false">All sites</button>
     </div>
     <div class="row seg" id="eng" aria-label="English">
-      <button data-eng="" aria-pressed="true">Any English</button>
+      <button data-eng="no" aria-pressed="true">No English needed</button>
       <button data-eng="needs" aria-pressed="false">Needs English</button>
-      <button data-eng="no" aria-pressed="false">No English needed</button>
+      <button data-eng="" aria-pressed="false">Any English</button>
     </div>
     <div class="row"><input id="q" type="search" placeholder="Search title, company…"></div>
     <div class="row">
@@ -106,7 +107,7 @@ document.getElementById('gen').textContent = 'Updated ' + new Date(P.updated).to
   { dateStyle: 'medium', timeStyle: 'short' }) +
   ((P.status || {}).linkedin && P.status.linkedin !== 'ok' ? ' · LinkedIn: ' + P.status.linkedin : '');
 
-let rows = [], who = '', src = '', eng = '', days = 7, marks = store.get('marks', {});
+let rows = [], who = '', src = 'konzerta', eng = 'no', days = 0, marks = store.get('marks', {});
 const NEEDS = ['required', 'some'], NO = ['not_needed', 'not_mentioned', 'plus'];
 const lastVisit = store.get('lastVisit', null);
 
@@ -144,17 +145,16 @@ function buildWho() {
     box.append(b);
   }
 }
-// Open on the last 7 days (Konzerta posts only a few tech jobs a week), or
-// on the month if the week is empty.
+// Open on all dates.
 function pickWindow() {
-  days = 7;
-  if (!rows.some(recent)) days = 30;
+  days = 0;  // all dates: every live Konzerta job
   const box = document.getElementById('when');
-  press(box, box.querySelector(`button[data-days="${days}"]`));
+  press(box, box.querySelector('button[data-days="0"]'));
 }
 function refreshWho() {
   document.querySelectorAll('#who button').forEach(b => {
-    const k = b.dataset.who, n = rows.filter(r => recent(r) && (!k || (r.profiles || []).includes(k))).length;
+    const k = b.dataset.who, n = rows.filter(r => recent(r) && engOk(r) && (!src || r.source === src) &&
+      (!k || (r.profiles || []).includes(k))).length;
     b.textContent = b.textContent.replace(/\(\d+\)$/, `(${n})`);
   });
 }
@@ -163,16 +163,16 @@ document.getElementById('when').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   days = Number(b.dataset.days); press(e.currentTarget, b); refreshWho(); render();
 });
-const recent = r => { const t = new Date(r.posted || r.first_seen);
+const recent = r => { if (!days) return true; const t = new Date(r.posted || r.first_seen);
   return isNaN(t) || Date.now() - t <= days * 86400000 + 3600000; };
 document.getElementById('eng').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  eng = b.dataset.eng; press(e.currentTarget, b); render();
+  eng = b.dataset.eng; press(e.currentTarget, b); refreshWho(); render();
 });
 const engOk = r => !eng || (eng === 'needs' ? NEEDS : NO).includes(r.english);
 document.getElementById('src').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  src = b.dataset.src; press(e.currentTarget, b); render();
+  src = b.dataset.src; press(e.currentTarget, b); refreshWho(); render();
 });
 ['q', 'onlyNew', 'showDone'].forEach(id => document.getElementById(id).addEventListener('input', render));
 

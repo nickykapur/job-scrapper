@@ -11,9 +11,11 @@ secret to lock it)
 
 `.github/workflows/panama-jobs.yml` runs at 8:23, 11:23 and 15:23 Panama time (and on demand):
 
-1. **Konzerta**: the ads posted in the **last 24 hours**, read through the JSON API the
-   Konzerta website itself uses (`POST /api/avisos/searchV2`, site `BMPA`). No login. About
-   60 new ads a day, each with its full description: usually 1 page of 100.
+1. **Konzerta**: **every live Panama ad** (about 2,000, ~21 pages of 100, a few seconds
+   apart), read through the JSON API the Konzerta website itself uses (`POST
+   /api/avisos/searchV2`, site `BMPA`). No login, and each ad comes with its full
+   description. Konzerta jobs stay on the page as long as Konzerta lists them; an ad it takes
+   down disappears on the next complete sweep (a sweep that fails partway drops nothing).
 2. **LinkedIn**: the public job search (`jobs-guest/.../seeMoreJobPostings`), **last 24
    hours**, location Panama, as **one** search that ORs all the tech terms together
    (`LINKEDIN_QUERY`), up to 3 pages. LinkedIn refuses repeated searches ("too many
@@ -27,14 +29,15 @@ secret to lock it)
    of them are tech. Words that also hit non-tech jobs are only used as phrases, e.g.
    "desarrollador web" (not "desarrollador de negocios").
 4. **Publishing**: jobs are merged with what the page already holds (it is read back each
-   run), duplicates across the two sites are dropped, and jobs older than 30 days expire.
+   run), duplicates across the two sites are dropped, and LinkedIn jobs older than 30 days expire.
    The page is pushed to `gh-pages/jobs/`, next to the leads pages. It is open by default;
    with a `JOBS_PASSWORD` secret it is encrypted (AES-256) instead.
 
 ## The page
 
-- Opens on the **last 7 days** (Konzerta posts only a few tech jobs a week), with
-  "Last 24 hours" and "Last 30 days" buttons. No login, no password.
+- Opens on **Konzerta · all dates · No English needed**. LinkedIn, "Needs English", "Any
+  English" and the 24-hour / 7-day / 30-day views are one tap away. No login, no password.
+- Each job shows whether English is needed (read from the description by `english.py`).
 - Filter by category and by site, plus a search box.
 - **NEW** marks jobs added since your last visit.
 - **✓ Applied** and **✕ Hide** are saved in that browser, so they don't sync between devices.

@@ -105,6 +105,38 @@ def fetch_konzerta(max_age_days: int, max_pages: int = 25, page_size: int = 100)
     return [j for j in jobs if not j["posted"] or datetime.fromisoformat(j["posted"]) >= cutoff]
 
 
+def fetch_konzerta_all(max_pages: int = 40, page_size: int = 100) -> tuple[list[dict], bool]:
+    """Every live ad (about 2,000, ~21 pages). Returns (jobs, complete):
+    complete is False if a page failed, so callers don't treat ads missing
+    from a partial sweep as closed."""
+    s = _konzerta_session()
+    jobs: list[dict] = []
+    total = None
+    for page in range(max_pages):
+        try:
+            r = s.post(f"{KONZERTA}/api/avisos/searchV2",
+                       params={"pageSize": page_size, "page": page, "sort": "RECIENTES"},
+                       json={"filtros": [], "query": "", "internacional": False}, timeout=40)
+        except requests.RequestException as e:
+            print(f"  Konzerta page {page}: {type(e).__name__}, stopping")
+            return jobs, False
+        if r.status_code != 200:
+            print(f"  Konzerta page {page}: HTTP {r.status_code}, stopping")
+            return jobs, False
+        data = r.json()
+        total = data.get("total", total)
+        items = data.get("content") or []
+        jobs += [parse_konzerta(i) for i in items]
+        if len(items) < page_size:
+            break
+        _pause(3, 5)
+    else:
+        return jobs, False  # hit max_pages before the end
+    # Ads can shift between pages while we read; accept small differences.
+    complete = total is None or len(jobs) >= 0.95 * total
+    return jobs, complete
+
+
 # ---------------------------------------------------------------- LinkedIn
 LINKEDIN = "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search"
 

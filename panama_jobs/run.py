@@ -30,7 +30,8 @@ sys.path.insert(0, str(HERE.parent / "organic_leads"))
 from profiles import (CATEGORIES, EXCLUDE, IN_TECH_AREA, KONZERTA_TECH_AREA,  # noqa: E402
                       LINKEDIN_FALLBACK, LINKEDIN_QUERY, OTHER)
 from english import LABELS as ENGLISH_LABELS, classify_english  # noqa: E402
-from sources import PANAMA, fetch_konzerta, fetch_linkedin, fetch_linkedin_descriptions  # noqa: E402
+from sources import (PANAMA, fetch_konzerta_all, fetch_linkedin,  # noqa: E402
+                     fetch_linkedin_descriptions)
 
 COLUMNS = ["id", "source", "title", "company", "location", "posted", "first_seen",
            "url", "mode", "snippet", "profiles", "english"]   # "profiles" holds the category
@@ -85,7 +86,13 @@ def load_previous(url: str, password: str) -> list[dict] | None:
         return None
 
 
-def merge(previous: list[dict], fresh: list[dict], now: datetime, keep_days: int) -> list[dict]:
+def merge(previous: list[dict], fresh: list[dict], now: datetime, keep_days: int,
+          konzerta_live: set[str] | None = None) -> list[dict]:
+    """konzerta_live: ids of ALL ads in a complete Konzerta sweep. Konzerta jobs
+    not in it were taken down and are dropped. None (partial sweep): keep them.
+    LinkedIn jobs expire after keep_days; Konzerta jobs stay while live."""
+    if konzerta_live is not None:
+        previous = [j for j in previous if j["source"] != "konzerta" or j["id"] in konzerta_live]
     by_id = {j["id"]: j for j in previous}
     seen_keys = {dedupe_key(j): j["id"] for j in previous}
     for j in fresh:
@@ -97,7 +104,14 @@ def merge(previous: list[dict], fresh: list[dict], now: datetime, keep_days: int
             by_id[j["id"]] = j
             continue
         k = dedupe_key(j)
-        if k in seen_keys:  # same job on both sites: keep the one already listed
+        if k in seen_keys:  # same job on both sites: prefer the Konzerta copy
+            other = by_id.get(seen_keys[k])
+            if not (j["source"] == "konzerta" and other and other["source"] == "linkedin"):
+                continue
+            j["first_seen"] = other.get("first_seen") or now.isoformat()
+            del by_id[other["id"]]
+            by_id[j["id"]] = j
+            seen_keys[k] = j["id"]
             continue
         j["first_seen"] = now.isoformat()
         by_id[j["id"]] = j
@@ -105,6 +119,8 @@ def merge(previous: list[dict], fresh: list[dict], now: datetime, keep_days: int
     cutoff = now - timedelta(days=keep_days)
 
     def fresh_enough(j):
+        if j["source"] == "konzerta":
+            return True  # listed while Konzerta shows it
         stamp = j.get("posted") or j.get("first_seen")
         try:
             return datetime.fromisoformat(stamp) >= cutoff
@@ -135,7 +151,7 @@ def main() -> int:
     ap.add_argument("--pages-subdir", default="jobs")
     ap.add_argument("--page-url", required=True, help="where the page is published (to read back)")
     ap.add_argument("--keep-days", type=int, default=30)
-    ap.add_argument("--backfill", action="store_true", help="look back 30 days instead of 24 hours")
+    ap.add_argument("--backfill", action="store_true", help="LinkedIn: look back 7 days instead of 24 hours")
     ap.add_argument("--no-linkedin", action="store_true")
     args = ap.parse_args()
 
@@ -148,9 +164,10 @@ def main() -> int:
           else "No previous page: looking back 30 days")
     previous = previous or []
 
-    print("1) Konzerta…")
-    kz = fetch_konzerta(max_age_days=30 if backfill else 1, max_pages=30 if backfill else 3)
-    print(f"   {len(kz)} ads from the last {30 if backfill else 1} day(s)")
+    print("1) Konzerta: every live ad…")
+    kz, kz_complete = fetch_konzerta_all()
+    print(f"   {len(kz)} live ads" + ("" if kz_complete else
+          " (sweep incomplete: keeping the Konzerta jobs already listed)"))
 
     li, li_status = [], "skipped"
     if not args.no_linkedin:
@@ -185,7 +202,8 @@ def main() -> int:
                 j["snippet"] = (d[:600] + "…") if len(d) > 600 else d
     fresh = [p for p in (prepare(j) for j in kz + li) if p]
     print(f"3) {len(fresh)} are software / IT jobs")
-    jobs = merge(previous, fresh, now, args.keep_days)
+    live = {j["id"] for j in kz} if kz_complete else None
+    jobs = merge(previous, fresh, now, args.keep_days, konzerta_live=live)
     new = sum(1 for j in jobs if j.get("first_seen") == now.isoformat())
 
     from publish import Publisher
