@@ -58,6 +58,10 @@
   </section>
 
   <section id="app" hidden>
+    <div class="row seg" id="when" aria-label="Posted">
+      <button data-days="1" aria-pressed="true">Last 24 hours</button>
+      <button data-days="7" aria-pressed="false">Last 7 days</button>
+    </div>
     <div class="row seg" id="who" aria-label="Category"></div>
     <div class="row seg" id="src" aria-label="Source">
       <button data-src="" aria-pressed="true">All sites</button>
@@ -93,7 +97,7 @@ document.getElementById('gen').textContent = 'Updated ' + new Date(P.updated).to
   { dateStyle: 'medium', timeStyle: 'short' }) +
   ((P.status || {}).linkedin && P.status.linkedin !== 'ok' ? ' · LinkedIn: ' + P.status.linkedin : '');
 
-let rows = [], who = store.get('who', ''), src = '', marks = store.get('marks', {});
+let rows = [], who = '', src = '', days = 1, marks = store.get('marks', {});
 const lastVisit = store.get('lastVisit', null);
 
 async function decrypt(pw) {
@@ -111,7 +115,7 @@ async function unlock(pw, quiet) {
   document.getElementById('lock').hidden = true;
   document.getElementById('app').hidden = false;
   store.set('lastVisit', new Date().toISOString());
-  buildWho(); render();
+  buildWho(); refreshWho(); render();
 }
 document.getElementById('f').addEventListener('submit', e => { e.preventDefault(); unlock(document.getElementById('pw').value, false); });
 
@@ -126,11 +130,23 @@ function buildWho() {
     b.dataset.who = k;
     b.textContent = k ? `${name} (${rows.filter(r => (r.profiles || []).includes(k)).length})` : `${name} (${rows.length})`;
     b.setAttribute('aria-pressed', String(k === who));
-    b.addEventListener('click', () => { who = k; store.set('who', k); press(box, b); render(); });
+    b.addEventListener('click', () => { who = k; press(box, b); render(); });
     box.append(b);
   }
 }
+function refreshWho() {
+  document.querySelectorAll('#who button').forEach(b => {
+    const k = b.dataset.who, n = rows.filter(r => recent(r) && (!k || (r.profiles || []).includes(k))).length;
+    b.textContent = b.textContent.replace(/\(\d+\)$/, `(${n})`);
+  });
+}
 function press(box, on) { box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === on))); }
+document.getElementById('when').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  days = Number(b.dataset.days); press(e.currentTarget, b); refreshWho(); render();
+});
+const recent = r => { const t = new Date(r.posted || r.first_seen);
+  return isNaN(t) || Date.now() - t <= days * 86400000 + 3600000; };
 document.getElementById('src').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   src = b.dataset.src; press(e.currentTarget, b); render();
@@ -155,11 +171,12 @@ function render() {
   const onlyNew = document.getElementById('onlyNew').checked;
   const showDone = document.getElementById('showDone').checked;
   const vis = rows.filter(r =>
-    (!who || (r.profiles || []).includes(who)) && (!src || r.source === src) &&
+    recent(r) && (!who || (r.profiles || []).includes(who)) && (!src || r.source === src) &&
     (!onlyNew || isNew(r)) && (showDone || !marks[r.id]) &&
     (!q || [r.title, r.company, r.location].join(' ').toLowerCase().includes(q)));
-  document.getElementById('count').textContent =
-    `Showing ${vis.length} of ${rows.length}` + (lastVisit ? ` · ${rows.filter(isNew).length} new since your last visit` : '');
+  document.getElementById('count').textContent = vis.length
+    ? `${vis.length} job${vis.length === 1 ? '' : 's'}` + (lastVisit ? ` · ${rows.filter(isNew).length} new since your last visit` : '')
+    : (days === 1 ? 'No new tech jobs in the last 24 hours yet. Tap “Last 7 days” to see recent ones.' : 'No jobs match.');
   const list = document.getElementById('list');
   list.replaceChildren();
   for (const r of vis.slice(0, 400)) {
@@ -196,7 +213,7 @@ if (P.rows) {            // open page: no password
   document.getElementById('lock').hidden = true;
   document.getElementById('app').hidden = false;
   store.set('lastVisit', new Date().toISOString());
-  buildWho(); render();
+  buildWho(); refreshWho(); render();
 } else {
   try { const s = sessionStorage.getItem('pjobsPw'); if (s) unlock(s, true); } catch (_) {}
 }

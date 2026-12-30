@@ -15,11 +15,11 @@ on:
   workflow_dispatch:
     inputs:
       backfill:
-        description: 'Look back 30 days instead of 3 (first run does this anyway)'
+        description: 'Look back 7 days instead of 24 hours (done anyway if the page is missing)'
         type: boolean
         default: false
       linkedin:
-        description: 'Include LinkedIn (untick if it keeps rate-limiting)'
+        description: 'Include LinkedIn (one combined search, last 24 hours)'
         type: boolean
         default: true
   schedule:

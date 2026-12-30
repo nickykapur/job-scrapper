@@ -27,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "organic_leads"))
 from profiles import (CATEGORIES, EXCLUDE, IN_TECH_AREA, KONZERTA_TECH_AREA,  # noqa: E402
-                      LINKEDIN_QUERIES, OTHER)
+                      LINKEDIN_FALLBACK, LINKEDIN_QUERY, OTHER)
 from sources import PANAMA, fetch_konzerta, fetch_linkedin  # noqa: E402
 
 COLUMNS = ["id", "source", "title", "company", "location", "posted", "first_seen",
@@ -126,8 +126,8 @@ def main() -> int:
     ap.add_argument("--site-dir", default="site")
     ap.add_argument("--pages-subdir", default="jobs")
     ap.add_argument("--page-url", required=True, help="where the page is published (to read back)")
-    ap.add_argument("--keep-days", type=int, default=30)
-    ap.add_argument("--backfill", action="store_true", help="look back 30 days instead of 3")
+    ap.add_argument("--keep-days", type=int, default=7)
+    ap.add_argument("--backfill", action="store_true", help="look back 7 days instead of 24 hours")
     ap.add_argument("--no-linkedin", action="store_true")
     args = ap.parse_args()
 
@@ -137,17 +137,21 @@ def main() -> int:
     previous = load_previous(args.page_url, password)
     backfill = args.backfill or previous is None
     print(f"Previous page: {len(previous)} jobs" if previous is not None
-          else "No previous page (first run): looking back 30 days")
+          else "No previous page: looking back 7 days")
     previous = previous or []
 
     print("1) Konzerta…")
-    kz = fetch_konzerta(max_age_days=30 if backfill else 3, max_pages=30 if backfill else 5)
-    print(f"   {len(kz)} recent ads")
+    kz = fetch_konzerta(max_age_days=7 if backfill else 1, max_pages=10 if backfill else 3)
+    print(f"   {len(kz)} ads from the last {7 if backfill else 1} day(s)")
 
     li, li_status = [], "skipped"
     if not args.no_linkedin:
         print("2) LinkedIn…")
-        li, li_status = fetch_linkedin(LINKEDIN_QUERIES, days=7 if backfill else 1)
+        days = 7 if backfill else 1
+        li, li_status = fetch_linkedin([LINKEDIN_QUERY], days=days, pages=3)
+        if not li and li_status == "ok":  # OR not honoured: plain search instead
+            li, li_status = fetch_linkedin(LINKEDIN_FALLBACK, days=days, pages=2)
+            li_status = "ok (fallback search)" if li_status == "ok" else li_status
         li = [j for j in li if in_panama(j)]
         print(f"   {len(li)} Panama results ({li_status})")
 

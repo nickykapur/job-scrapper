@@ -11,13 +11,14 @@ secret to lock it)
 
 `.github/workflows/panama-jobs.yml` runs at 8:23, 11:23 and 15:23 Panama time (and on demand):
 
-1. **Konzerta**: reads the newest Panama ads through the JSON API the Konzerta website
-   itself uses (`POST /api/avisos/searchV2`, site `BMPA`). No login. About 60 new ads a day,
-   each with its full description. A normal run reads 1–3 pages of 100.
-2. **LinkedIn**: the public job search (`jobs-guest/.../seeMoreJobPostings`) for a dozen
-   tech searches (`LINKEDIN_QUERIES`), last 24 hours, location Panama. LinkedIn sometimes answers
-   "too many requests". The run then waits once, stops asking LinkedIn and keeps the rest.
-   The page shows "LinkedIn: rate-limited" when that happened.
+1. **Konzerta**: the ads posted in the **last 24 hours**, read through the JSON API the
+   Konzerta website itself uses (`POST /api/avisos/searchV2`, site `BMPA`). No login. About
+   60 new ads a day, each with its full description: usually 1 page of 100.
+2. **LinkedIn**: the public job search (`jobs-guest/.../seeMoreJobPostings`), **last 24
+   hours**, location Panama, as **one** search that ORs all the tech terms together
+   (`LINKEDIN_QUERY`), up to 3 pages. LinkedIn refuses repeated searches ("too many
+   requests"), so one search is the most it reliably answers. If it refuses, the run keeps
+   Konzerta's jobs and the page shows "LinkedIn: rate-limited".
 3. **Filtering** (`profiles.py`): a job is kept when its title contains a tech term, or
    Konzerta filed it under *Tecnología, Sistemas y Telecomunicaciones*, unless the title is
    on the exclude list. Jobs are grouped as Software & web, Data & AI, Infrastructure/cloud/
@@ -26,12 +27,13 @@ secret to lock it)
    of them are tech. Words that also hit non-tech jobs are only used as phrases, e.g.
    "desarrollador web" (not "desarrollador de negocios").
 4. **Publishing**: jobs are merged with what the page already holds (it is read back each
-   run), duplicates across the two sites are dropped, and jobs older than 30 days expire.
+   run), duplicates across the two sites are dropped, and jobs older than 7 days expire.
    The page is pushed to `gh-pages/jobs/`, next to the leads pages. It is open by default;
    with a `JOBS_PASSWORD` secret it is encrypted (AES-256) instead.
 
 ## The page
 
+- Opens on the **last 24 hours**; "Last 7 days" shows the week. No login, no password.
 - Filter by category and by site, plus a search box.
 - **NEW** marks jobs added since your last visit.
 - **✓ Applied** and **✕ Hide** are saved in that browser, so they don't sync between devices.
@@ -39,7 +41,7 @@ secret to lock it)
 ## Setup
 
 Nothing to configure. GitHub Pages already serves the `gh-pages` branch for the leads
-pages. Actions → **Panama Jobs** → Run workflow; the first run looks back 30 days.
+pages. Actions → **Panama Jobs** → Run workflow (it also runs three times a day).
 
 ## The old Railway portal (paused)
 

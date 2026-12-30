@@ -110,6 +110,16 @@ EXCLUDE = [
     "community manager", "qa qc",
 ]
 
-# LinkedIn has no "all jobs" feed, so it is searched by keyword: most useful first,
-# because LinkedIn may stop answering partway through a run.
-LINKEDIN_QUERIES = [q for c in CATEGORIES.values() for q in c["linkedin"]]
+# LinkedIn has no "all jobs" feed and refuses after one or two searches in a
+# row ("429 too many requests"), so it gets ONE search that ORs the tech terms
+# together; its results still go through the same title filter. If LinkedIn
+# ever stops honouring OR (no results and no 429), the fallback search runs.
+LINKEDIN_QUERY = " OR ".join(
+    f'"{t}"' if " " in t else t for t in [
+        "software", "developer", "desarrollador", "programador", "devops", "full stack",
+        "frontend", "backend", "data engineer", "data analyst", "analista de datos",
+        "data scientist", "business intelligence", "QA", "tester", "soporte tecnico",
+        "IT support", "help desk", "cybersecurity", "ciberseguridad", "cloud",
+        "infraestructura TI", "product owner", "scrum master", "ingeniero de sistemas", "TI",
+    ])
+LINKEDIN_FALLBACK = ["software engineer"]
