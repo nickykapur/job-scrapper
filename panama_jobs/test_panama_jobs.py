@@ -16,16 +16,44 @@ def job(title, company="Acme", desc="", jid="kz-1", posted=None, source="konzert
             "mode": "", "description": desc}
 
 
-def test_matching():
-    assert run.match_profiles(job("Analista de Planificación Financiera")) == (["divya"], "title")
-    assert run.match_profiles(job("KEY ACCOUNT MANAGER (KAM)")) == (["viresh"], "title")
-    both = run.match_profiles(job("Analista Comercial Sr."))
-    assert set(both[0]) == {"divya", "viresh"} and both[1] == "title"
-    assert run.match_profiles(job("Agente de Atención al Cliente")) == ([], "")  # agent role
-    assert run.match_profiles(job("Supervisor de Atención al Cliente"))[0] == ["viresh"]
-    assert run.match_profiles(job("Cajero", desc="Requisito: Ingeniería Industrial")) == (["viresh"], "description")
-    assert run.match_profiles(job("Vendedor", desc="atención al cliente y ventas")) == ([], "")
-    assert run.match_profiles(job("Kpis Assistant"))[0] == []  # whole words only
+def area(title, area_id=None, desc=""):
+    return run.classify({**job(title, desc=desc), "area_id": area_id})
+
+
+def test_classify_from_farmed_titles():
+    assert area("Full Stack Developer", 19) == "software"
+    assert area("Programador Junior") == "software"             # outside the tech area
+    assert area("Analista Desarrollador") == "software"
+    assert area("Desarrollador de Negocios Logísticos Junior") is None
+    assert area("Científico de Datos", 19) == "data"
+    assert area("Analista de Datos") == "data"
+    assert area("Especialista IA Generativa", 19) == "data"
+    assert area("Analista de Ciberseguridad", 19) == "infra"
+    assert area("Arquitecto(a) de Soluciones", 19) == "infra"   # "(a)" ignored
+    assert area("Arquitecto dibujante") is None                 # building architect
+    assert area("IT Support Tier1", 19) == "support"
+    assert area("Soporte Técnico Automotriz") is None
+    assert area("QA Tester", 19) == "qa"
+    assert area("Coordinador de Calidad QA/QC") is None
+    assert area("PROJECT MANAGER", 19) == "product"             # tech area only
+    assert area("PROJECT MANAGER", 4) is None                   # construction
+    assert area("Especialista en Redes Sociales y Comunicación Externa") is None
+    assert area("Técnico de Sistemas de Detección y Alarma Contra Incendio", 19) is None
+    assert area("Líder Técnico de Innovación", 19) == "product"
+    assert area("Pasante de tecnología", 19) == "other"
+    assert area("Gerente de Contabilidad", 1) is None
+
+
+def test_open_page_roundtrip():
+    import tempfile
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "organic_leads"))
+    from build_page import build_rows, read_page
+    out = Path(tempfile.mkdtemp()) / "i.html"
+    rows = [{"title": "Dev </script><script>alert(1)</script>", "profiles": ["software"]}]
+    build_rows(rows, ["title", "profiles"], str(out), None, template=run.TEMPLATE)
+    page = out.read_text()
+    assert "</script><script>alert" not in page and page.count("</script>") == 2
+    assert read_page(page, None) == rows
 
 
 def test_location_filter():

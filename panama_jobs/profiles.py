@@ -1,96 +1,115 @@
-"""Who the job page is for and what each person is looking for.
+"""What counts as a "software engineering or related" job, and how jobs are
+grouped on the page.
 
-`title` terms match a job's title. `phrases` (two words or more) also match
-inside the description, where single words would catch almost every ad.
-`linkedin` are the searches sent to LinkedIn (it has no "all jobs" feed, so
-it needs keywords); Konzerta is read in full and filtered here instead.
-Matching ignores case and accents.
+Built from all 2,045 live Konzerta Panama ads (Dec 2026): each term below
+was checked against every ad title. Terms that also matched lots of non-tech
+jobs are only used as phrases, e.g. "desarrollador web" (bare "desarrollador"
+is mostly "Desarrollador de Negocios"), "arquitecto de soluciones" (bare
+"arquitecto" is mostly building architects), "soporte tecnico" (bare
+"soporte" includes "Soporte Técnico Automotriz"), "redes e infraestructura"
+(bare "redes" is mostly "redes sociales").
+
+A job is listed when:
+  - its title contains a category term (first matching category wins), or
+  - Konzerta filed it under "Tecnología, Sistemas y Telecomunicaciones"
+    (area 19) -> "Other tech" if no category term matched,
+and its title contains none of EXCLUDE. Matching ignores case and accents and
+uses whole words.
 """
 
-PROFILES = {
-    "divya": {
-        "name": "Divya",
+KONZERTA_TECH_AREA = 19
+
+CATEGORIES = {
+    "software": {
+        "name": "Software & web",
         "title": [
-            # Product
-            "product owner", "product manager", "product coordinator", "gerente de producto",
-            "coordinador de producto", "coordinadora de producto", "jefe de producto",
-            # Commercial strategy & planning
-            "commercial strategy", "commercial planning", "strategic planning", "business strategy",
-            "estrategia comercial", "planning comercial", "planeacion comercial",
-            "planificacion comercial", "planificacion estrategica",
-            # Revenue & network planning
-            "revenue management", "revenue manager", "revenue analyst", "network planning",
-            "network analyst", "regional planning", "gestion de ingresos", "planificacion de red",
-            "planificacion regional", "analista de ingresos", "pricing",
-            # Analytics & BI
-            "business intelligence", "commercial analyst", "data analyst", "performance analyst",
-            "kpi", "inteligencia de negocios", "analista comercial", "analista de datos",
-            "analista de desempeno",
-            # Sales force effectiveness
-            "sales force effectiveness", "sales effectiveness", "sales operations",
-            "commercial operations", "efectividad de ventas", "operaciones de ventas",
-            "operaciones comerciales", "trade marketing",
-            # Process & operations
-            "process manager", "process coordinator", "business process", "operations analyst",
-            "gerente de procesos", "coordinador de procesos", "analista de operaciones",
-            "mejora continua",
-            # Budget & financial planning
-            "budget planning", "financial planning", "fp&a", "commercial controller",
-            "planificacion presupuestaria", "planificacion financiera", "controller comercial",
+            "software", "developer", "developers", "programador", "programadora",
+            "desarrollador de software", "desarrolladora de software", "desarrollador web",
+            "desarrolladora web", "desarrollador de web", "analista desarrollador",
+            "desarrollador full stack", "desarrollador frontend", "desarrollador backend",
+            "desarrollador movil", "full stack", "fullstack", "frontend", "front end",
+            "backend", "back end", "javascript", "java", "python", "react", "angular",
+            "android", "ios", "mobile", "ingeniero de desarrollo", "ingeniero senior de desarrollo",
+            "especialista de desarrollo", "devops", "sre", "site reliability", "salesforce developer",
         ],
-        "phrases": [
-            "revenue management", "estrategia comercial", "sales force effectiveness",
-            "planificacion comercial", "business intelligence", "product owner",
-        ],
-        "linkedin": [
-            "product manager", "product owner", "commercial strategy", "estrategia comercial",
-            "revenue management", "business intelligence", "commercial analyst",
-            "analista comercial", "sales operations", "financial planning analyst",
-            "process manager", "strategic planning",
-        ],
+        "linkedin": ["software engineer", "desarrollador", "full stack developer", "devops"],
     },
-    "viresh": {
-        "name": "Viresh",
+    "data": {
+        "name": "Data & AI",
         "title": [
-            # Sales & key accounts
-            "key account", "sales coordinator", "commercial coordinator", "account executive",
-            "business development", "cuentas clave", "coordinador de ventas",
-            "coordinadora de ventas", "coordinador comercial", "coordinadora comercial",
-            "ejecutivo de cuentas", "ejecutiva de cuentas", "desarrollo de negocios",
-            "ejecutivo comercial", "ejecutiva comercial",
-            # Customer service (coordinator level and up, not agent roles)
-            "customer service manager", "customer service coordinator",
-            "customer service supervisor", "client relations", "customer success",
-            "coordinador de servicio al cliente", "coordinadora de servicio al cliente",
-            "jefe de servicio al cliente", "gerente de servicio al cliente",
-            "supervisor de servicio al cliente", "supervisora de servicio al cliente",
-            "coordinador servicio al cliente", "relaciones con clientes",
-            "coordinador de atencion al cliente", "coordinadora de atencion al cliente",
-            "supervisor de atencion al cliente", "supervisora de atencion al cliente",
-            "jefe de atencion al cliente", "gerente de atencion al cliente",
-            # HR
-            "human resources", "hr manager", "talent acquisition", "recruitment", "recruiter",
-            "recursos humanos", "rrhh", "adquisicion de talento", "reclutamiento",
-            "reclutador", "reclutadora",
-            # BI & analytics
-            "business intelligence", "commercial analyst", "data analyst", "business analyst",
-            "inteligencia de negocios", "analista comercial", "analista de datos",
-            "analista de negocios",
-            # Operations & supply chain
-            "operations coordinator", "supply chain", "logistics coordinator", "industrial engineer",
-            "coordinador de operaciones", "coordinadora de operaciones", "cadena de suministro",
-            "coordinador de logistica", "coordinadora de logistica", "ingeniero industrial",
-            "ingeniera industrial",
+            "datos", "data", "data scientist", "data engineer", "data analyst", "bi",
+            "business intelligence", "inteligencia de negocios", "power bi", "sql", "analitica",
+            "analytics", "inteligencia artificial", "ia", "ai", "machine learning",
+            "ia generativa", "big data",
         ],
-        "phrases": [
-            "key account", "cuentas clave", "cadena de suministro", "ingenieria industrial",
-            "ingeniero industrial",
+        "linkedin": ["data analyst", "data engineer"],
+    },
+    "infra": {
+        "name": "Infrastructure, cloud & security",
+        "title": [
+            "infraestructura de ti", "infraestructura tecnologica", "infraestructura y tecnologia",
+            "redes e infraestructura", "especialista de redes", "ingeniero de redes",
+            "administrador de redes", "network engineer", "administrador de sistemas",
+            "sistemas windows", "linux", "cloud", "nube", "aws", "azure", "gcp",
+            "ciberseguridad", "ciberriesgo", "cybersecurity", "seguridad informatica",
+            "seguridad de la informacion", "seguridad de informacion", "seguridad de sistemas",
+            "identity and access", "telecomunicaciones", "telecommunication", "telecom",
+            "sap security", "sap basis", "consultor sap", "sap abap", "arquitecto de soluciones",
+            "arquitecta de soluciones", "arquitecto de software", "arquitecto de infraestructura",
+            "arquitecta de infraestructura", "arquitecto de preventa ti", "arquitectura e integracion",
+            "auditor de sistemas", "auditora de sistemas", "auditoria en seguridad de sistemas",
+            "ingeniero de sistemas", "ingeniera de sistemas", "analista de sistemas",
         ],
-        "linkedin": [
-            "key account manager", "sales coordinator", "account executive",
-            "business development", "customer service manager", "talent acquisition",
-            "recursos humanos", "business analyst", "supply chain coordinator",
-            "logistics coordinator", "industrial engineer", "coordinador comercial",
+        "linkedin": ["cybersecurity", "cloud engineer"],
+    },
+    "support": {
+        "name": "IT support",
+        "title": [
+            "soporte tecnico", "soporte ti", "soporte it", "it support", "help desk", "helpdesk",
+            "mesa de ayuda", "service desk", "analista de soporte", "tecnico de soporte",
+            "soporte de aplicaciones", "analista soporte", "ti", "it",
         ],
+        "linkedin": ["IT support", "soporte tecnico"],
+    },
+    "qa": {
+        "name": "QA & testing",
+        "title": [
+            "qa tester", "tester", "testing", "quality assurance", "qa engineer", "qa analyst",
+            "analista qa", "pruebas de software", "automatizacion de pruebas",
+        ],
+        "linkedin": ["QA tester"],
+    },
+    "product": {
+        "name": "Product & projects",
+        "title": [
+            "product owner", "product manager", "scrum master", "agile coach", "ux", "ui",
+            "ux ui", "transformacion digital", "analista de aplicaciones",
+            "aplicaciones empresariales", "aplicaciones ti",
+        ],
+        "linkedin": ["product owner"],
     },
 }
+
+# Terms that only mean "tech" inside Konzerta's tech area (elsewhere they are
+# mostly construction projects or civil infrastructure).
+IN_TECH_AREA = {
+    "product": ["project manager", "project management", "gestor de proyecto",
+                "gestor de proyectos", "coordinador de proyectos", "coordinador de proyecto",
+                "gestor de la demanda", "lider tecnico"],
+    "infra": ["infraestructura", "redes", "red", "sistemas especiales", "arquitecto de soluciones"],
+}
+
+OTHER = {"other": {"name": "Other tech"}}
+
+# Never listed, even inside Konzerta's tech area.
+EXCLUDE = [
+    "automotriz", "incendio", "incendios", "alarma", "gases medicinales", "redes sociales",
+    "linea blanca", "telefonico", "call center", "atencion al cliente", "cuentas por pagar",
+    "planilla", "seguridad electronica", "reparacion de equipos", "catalogo",
+    "desarrollador de negocios", "desarrollador de mercado", "desarrollador de marcas",
+    "community manager", "qa qc",
+]
+
+# LinkedIn has no "all jobs" feed, so it is searched by keyword: most useful first,
+# because LinkedIn may stop answering partway through a run.
+LINKEDIN_QUERIES = [q for c in CATEGORIES.values() for q in c["linkedin"]]

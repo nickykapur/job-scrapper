@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Panama job page: fetch new jobs from Konzerta and LinkedIn, keep the ones
-that match Divya's or Viresh's searches, merge them with what the page
-already holds, and publish it (encrypted, password JOBS_PASSWORD).
+"""Panama tech job page: fetch new jobs from Konzerta and LinkedIn, keep the
+software-engineering-and-related ones (profiles.py), group them, merge them
+with what the page already holds, and publish it. Open to anyone with the
+link, or encrypted if a JOBS_PASSWORD is set.
 
 The published page is also the memory between runs: each run reads it back,
 so jobs stay listed for --keep-days and "first seen" dates survive.
 
-  JOBS_PASSWORD=... python panama_jobs/run.py --site-dir site --pages-subdir jobs \\
+  python panama_jobs/run.py --site-dir site --pages-subdir jobs \\
       --page-url https://<owner>.github.io/<repo>/jobs/
 """
 
@@ -25,16 +26,18 @@ import requests
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "organic_leads"))
-from profiles import PROFILES  # noqa: E402
+from profiles import (CATEGORIES, EXCLUDE, IN_TECH_AREA, KONZERTA_TECH_AREA,  # noqa: E402
+                      LINKEDIN_QUERIES, OTHER)
 from sources import PANAMA, fetch_konzerta, fetch_linkedin  # noqa: E402
 
 COLUMNS = ["id", "source", "title", "company", "location", "posted", "first_seen",
-           "url", "mode", "snippet", "profiles", "match"]
+           "url", "mode", "snippet", "profiles"]   # "profiles" holds the category
 TEMPLATE = HERE / "page_template.html"
 
 
 def norm(s: str) -> str:
     s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+    s = re.sub(r"\((?:a|o|as|os)\)|/(?:a|o)\b", "", s)  # "Arquitecto(a)", "Gestor/a"
     return " " + re.sub(r"[^a-z0-9&+#]+", " ", s).strip() + " "
 
 
@@ -42,14 +45,20 @@ def _has(text: str, term: str) -> bool:
     return norm(term) in text  # both padded with spaces: whole words only
 
 
-def match_profiles(job: dict) -> tuple[list[str], str]:
-    """(profile keys, 'title' | 'description' | '')."""
-    title, desc = norm(job["title"]), norm(job.get("description", ""))
-    by_title = [k for k, p in PROFILES.items() if any(_has(title, t) for t in p["title"])]
-    if by_title:
-        return by_title, "title"
-    by_desc = [k for k, p in PROFILES.items() if any(_has(desc, t) for t in p["phrases"])]
-    return by_desc, ("description" if by_desc else "")
+def classify(job: dict) -> str | None:
+    """Category key, or None if it isn't a software/IT job."""
+    title = norm(job["title"])
+    if any(_has(title, x) for x in EXCLUDE):
+        return None
+    for key, cat in CATEGORIES.items():
+        if any(_has(title, t) for t in cat["title"]):
+            return key
+    if job.get("area_id") == KONZERTA_TECH_AREA:
+        for key, terms in IN_TECH_AREA.items():
+            if any(_has(title, t) for t in terms):
+                return key
+        return "other"
+    return None
 
 
 def in_panama(job: dict) -> bool:
@@ -102,10 +111,11 @@ def merge(previous: list[dict], fresh: list[dict], now: datetime, keep_days: int
 
 
 def prepare(job: dict) -> dict | None:
-    profiles, where = match_profiles(job)
-    if not profiles:
+    cat = classify(job)
+    if not cat:
         return None
-    job["profiles"], job["match"] = profiles, where
+    job["profiles"] = [cat]
+    job.pop("area_id", None)
     desc = job.pop("description", "")
     job["snippet"] = (desc[:600] + "…") if len(desc) > 600 else desc
     return job
@@ -117,54 +127,53 @@ def main() -> int:
     ap.add_argument("--pages-subdir", default="jobs")
     ap.add_argument("--page-url", required=True, help="where the page is published (to read back)")
     ap.add_argument("--keep-days", type=int, default=30)
-    ap.add_argument("--backfill", action="store_true", help="look back 14 days instead of 3")
+    ap.add_argument("--backfill", action="store_true", help="look back 30 days instead of 3")
     ap.add_argument("--no-linkedin", action="store_true")
     args = ap.parse_args()
 
-    password = os.environ["JOBS_PASSWORD"]
+    password = os.environ.get("JOBS_PASSWORD") or None  # None: open page
     now = datetime.now(PANAMA)
 
     previous = load_previous(args.page_url, password)
     backfill = args.backfill or previous is None
     print(f"Previous page: {len(previous)} jobs" if previous is not None
-          else "No previous page (first run): looking back 14 days")
+          else "No previous page (first run): looking back 30 days")
     previous = previous or []
 
     print("1) Konzerta…")
-    kz = fetch_konzerta(max_age_days=14 if backfill else 3, max_pages=25 if backfill else 5)
+    kz = fetch_konzerta(max_age_days=30 if backfill else 3, max_pages=30 if backfill else 5)
     print(f"   {len(kz)} recent ads")
 
     li, li_status = [], "skipped"
     if not args.no_linkedin:
         print("2) LinkedIn…")
-        queries = sorted({q for p in PROFILES.values() for q in p["linkedin"]})
-        li, li_status = fetch_linkedin(queries, days=7 if backfill else 1)
+        li, li_status = fetch_linkedin(LINKEDIN_QUERIES, days=7 if backfill else 1)
         li = [j for j in li if in_panama(j)]
         print(f"   {len(li)} Panama results ({li_status})")
 
     fresh = [p for p in (prepare(j) for j in kz + li) if p]
-    print(f"3) {len(fresh)} match Divya or Viresh")
+    print(f"3) {len(fresh)} are software / IT jobs")
     jobs = merge(previous, fresh, now, args.keep_days)
     new = sum(1 for j in jobs if j.get("first_seen") == now.isoformat())
 
     from publish import Publisher
     pub = Publisher(args.site_dir, password, COLUMNS, subdir=args.pages_subdir,
-                    title="Panama jobs", lang="en", region="PA", template=TEMPLATE)
-    names = {k: p["name"] for k, p in PROFILES.items()}
+                    title="Panama tech jobs", lang="en", region="PA", template=TEMPLATE)
+    names = {k: c["name"] for k, c in {**CATEGORIES, **OTHER}.items()}
     ok = pub.publish(jobs, {"state": "done", "linkedin": li_status}, force=True,
                      extra={"profiles": names})
 
     # Counts only: this repository's logs are public.
     lines = [f"Jobs on the page: {len(jobs)} ({new} new this run)",
              f"Konzerta ads checked: {len(kz)}; LinkedIn results: {len(li)} ({li_status})"]
-    for k, n in names.items():
-        lines.append(f"{n}: {sum(1 for j in jobs if k in j['profiles'])} jobs")
+    lines.append(", ".join(f"{n}: {sum(1 for j in jobs if k in j['profiles'])}"
+                           for k, n in names.items()))
     if not ok:
         lines.append("Publishing failed: see the log above.")
     print("\n".join(lines))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
-            f.write("### Panama jobs\n\n" + "\n".join(f"- {l}" for l in lines) + "\n")
+            f.write("### Panama tech jobs\n\n" + "\n".join(f"- {l}" for l in lines) + "\n")
     return 0 if ok else 1
 
 

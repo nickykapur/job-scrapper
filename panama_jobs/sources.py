@@ -76,6 +76,7 @@ def parse_konzerta(item: dict) -> dict:
         "posted": posted_iso,
         "url": f"{KONZERTA}/empleos/{item['id']}.html",
         "mode": item.get("modalidadTrabajo") or "",
+        "area_id": item.get("idArea"),
         "description": strip_html(item.get("detalle") or ""),
     }
 

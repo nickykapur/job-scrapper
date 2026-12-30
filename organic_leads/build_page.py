@@ -23,7 +23,7 @@ from crypto_util import decrypt_json, encrypt_json  # noqa: E402
 TEMPLATE = Path(__file__).resolve().parent / "page_template.html"
 
 
-def build_rows(rows: list[dict], columns: list[str], out_path: str, password: str,
+def build_rows(rows: list[dict], columns: list[str], out_path: str, password: str | None,
                status: dict | None = None, title: str = "Panama organic leads",
                lang: str = "es", region: str = "PA", template: Path | None = None,
                extra: dict | None = None) -> None:
@@ -35,8 +35,10 @@ def build_rows(rows: list[dict], columns: list[str], out_path: str, password: st
         "updated": now.isoformat(timespec="seconds"),
         "status": status or {"state": "done"},
         "lang": lang, "region": region, **(extra or {}),
-        "columns": columns, **encrypt_json(rows, password),
-    })
+        "columns": columns,
+        # No password: an open page (public data only, e.g. job ads).
+        **(encrypt_json(rows, password) if password else {"rows": rows}),
+    }).replace("<", "\\u003c")  # a "</script>" inside the data can't end the tag
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     page = ((template or TEMPLATE).read_text(encoding="utf-8")
@@ -53,12 +55,15 @@ def build(csv_path: str, out_path: str, password: str) -> None:
     print(f"Encrypted page with {len(rows)} leads written to {out_path}")
 
 
-def read_page(html: str, password: str) -> list[dict]:
+def read_page(html: str, password: str | None) -> list[dict]:
     """Inverse of build(): the lead rows inside a published page."""
     m = re.search(r'<script id="payload" type="application/json">(.*?)</script>', html, re.S)
     if not m:
         raise ValueError("no leads payload in page")
-    return decrypt_json(json.loads(m.group(1)), password)
+    payload = json.loads(m.group(1))
+    if "rows" in payload:  # open page
+        return payload["rows"]
+    return decrypt_json(payload, password)
 
 
 if __name__ == "__main__":

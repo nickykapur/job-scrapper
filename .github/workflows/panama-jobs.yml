@@ -4,9 +4,10 @@ name: Panama Jobs
 #
 # Fetches new jobs from Konzerta (Panama's main job board, read through the
 # same JSON API its own website uses) and LinkedIn's public job search, keeps
-# the ones matching Divya's and Viresh's searches (panama_jobs/profiles.py),
-# and publishes them, encrypted, at
-#   https://nickykapur.github.io/job-scrapper/jobs/   (password: JOBS_PASSWORD)
+# software engineering and related jobs (panama_jobs/profiles.py), and
+# publishes them at
+#   https://nickykapur.github.io/job-scrapper/jobs/
+# The page is open (job ads are public). Add a JOBS_PASSWORD secret to lock it.
 # The page is also the memory between runs: jobs stay listed for 30 days.
 # Logs show counts only, because this repository's logs are public.
 
@@ -14,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       backfill:
-        description: 'Look back 14 days instead of 3 (first run does this anyway)'
+        description: 'Look back 30 days instead of 3 (first run does this anyway)'
         type: boolean
         default: false
       linkedin:
@@ -51,15 +52,6 @@ jobs:
 
       - name: Install dependencies
         run: pip install requests cryptography
-
-      - name: Check password secret
-        env:
-          JOBS_PASSWORD: ${{ secrets.JOBS_PASSWORD }}
-        run: |
-          if [ -z "$JOBS_PASSWORD" ]; then
-            echo "::error::Add the JOBS_PASSWORD repository secret first (Settings > Secrets and variables > Actions). It is the password Divya and Viresh type to open the page."
-            exit 1
-          fi
 
       - name: Fetch jobs and publish the page
         env:

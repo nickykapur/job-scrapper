@@ -58,7 +58,7 @@
   </section>
 
   <section id="app" hidden>
-    <div class="row seg" id="who" aria-label="Whose jobs"></div>
+    <div class="row seg" id="who" aria-label="Category"></div>
     <div class="row seg" id="src" aria-label="Source">
       <button data-src="" aria-pressed="true">All sites</button>
       <button data-src="konzerta" aria-pressed="false">Konzerta</button>
@@ -114,11 +114,12 @@ async function unlock(pw, quiet) {
   buildWho(); render();
 }
 document.getElementById('f').addEventListener('submit', e => { e.preventDefault(); unlock(document.getElementById('pw').value, false); });
-try { const s = sessionStorage.getItem('pjobsPw'); if (s) unlock(s, true); } catch (_) {}
+
 
 function buildWho() {
   const box = document.getElementById('who');
-  const opts = [['', 'Everyone'], ...Object.entries(P.profiles || {})];
+  const opts = [['', 'All'], ...Object.entries(P.profiles || {})
+    .filter(([k]) => rows.some(r => (r.profiles || []).includes(k)))];
   if (!opts.some(([k]) => k === who)) who = '';
   for (const [k, name] of opts) {
     const b = document.createElement('button');
@@ -187,6 +188,17 @@ function render() {
     card.append(acts);
     list.append(card);
   }
+}
+
+// Start last, once everything above is defined.
+if (P.rows) {            // open page: no password
+  rows = P.rows;
+  document.getElementById('lock').hidden = true;
+  document.getElementById('app').hidden = false;
+  store.set('lastVisit', new Date().toISOString());
+  buildWho(); render();
+} else {
+  try { const s = sessionStorage.getItem('pjobsPw'); if (s) unlock(s, true); } catch (_) {}
 }
 </script>
 </body>
