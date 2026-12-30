@@ -35,12 +35,13 @@ secret to lock it)
 
 ## The page
 
-- Opens on **Konzerta · all dates · No English needed**. LinkedIn, "Needs English", "Any
-  English" and the 24-hour / 7-day / 30-day views are one tap away. No login, no password.
+- Two switches and a search box, nothing else: **Konzerta | LinkedIn** and **No English
+  needed | Needs English** (defaults: Konzerta, No English needed). Always every job,
+  newest first. No login, no password.
 - Each job shows whether English is needed (read from the description by `english.py`).
-- Filter by category and by site, plus a search box.
 - **NEW** marks jobs added since your last visit.
-- **✓ Applied** and **✕ Hide** are saved in that browser, so they don't sync between devices.
+- **✓ Applied** fades a job; **Hide** removes it ("Show hidden" brings it back). Saved in
+  that browser, so they don't sync between devices.
 
 ## Setup
 
